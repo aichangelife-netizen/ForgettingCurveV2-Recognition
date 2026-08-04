@@ -1,0 +1,3 @@
+Alembic migration environment for ForgettingCurve V2.
+
+Stage 1 intentionally has no application tables. Future migrations will add participant, language, vocabulary, experiment, task, recall, and curve tables.

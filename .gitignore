@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+.python-version.local
+
+# Backend data and local environment
+backend/forgetting_curve_v2.sqlite3
+backend/.env
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.env.local
+frontend/.env*.local
+
+# Logs and caches
+*.log
+logs/
+.DS_Store
+
+# Coverage
+coverage/
+frontend/coverage/
+backend/htmlcov/
