@@ -334,20 +334,33 @@ def _activation_review_experiment(
     participant, tasks = _active_experiment(client, db, items_per_task)
     task_id = tasks[0]["id"]
     assert client.post(f"/api/participants/{participant.id}/tasks/{task_id}/start").status_code == 200
-    assert client.post(f"/api/participants/{participant.id}/tasks/{task_id}/learning/begin-check").status_code == 200
-    for item_id in [item.id for item in _task_items(db, task_id)]:
-        item = db.get(ExperimentTaskItem, item_id)
-        target = item.canonical_target_text_snapshot
-        first = client.post(
-            f"/api/participants/{participant.id}/tasks/{task_id}/learning/attempts",
-            json={"task_item_id": item.id, "user_answer": target},
-        )
-        second = client.post(
-            f"/api/participants/{participant.id}/tasks/{task_id}/learning/attempts",
-            json={"task_item_id": item.id, "user_answer": target},
-        )
-        assert first.status_code == 200
-        assert second.status_code == 200
+    now = datetime.now(timezone.utc)
+    task = db.get(ExperimentTask, task_id)
+    task.study_completed_at = now
+    task.mastery_check_started_at = now
+    task.activation_review_started_at = now
+    task.status = TaskStatus.ACTIVATION_REVIEW.value
+    for item in _task_items(db, task_id):
+        item.attempt_count = 2
+        item.correct_count = 2
+        item.consecutive_correct_count = 2
+        item.is_mastered = True
+        item.mastered_at = now
+        item.last_attempted_at = now
+        for _ in range(2):
+            db.add(
+                LearningAttempt(
+                    experiment_id=task.experiment_id,
+                    experiment_task_id=task.id,
+                    experiment_task_item_id=item.id,
+                    user_answer=item.canonical_target_text_snapshot,
+                    normalized_answer=item.canonical_target_text_snapshot.casefold(),
+                    is_correct=True,
+                    response_time_ms=None,
+                    attempted_at=now,
+                )
+            )
+    db.commit()
     db.expire_all()
     assert db.get(ExperimentTask, task_id).status == "activation_review"
     return participant, tasks

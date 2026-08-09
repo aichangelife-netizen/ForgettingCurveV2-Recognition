@@ -307,6 +307,29 @@ h3 {
   gap: 18px;
 }
 
+.recognition-choice-set {
+  display: grid;
+  gap: 14px;
+}
+
+.recognition-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.recognition-option,
+.recognition-dont-remember {
+  width: 100%;
+  min-height: 52px;
+  white-space: normal;
+}
+
+.recognition-dont-remember {
+  justify-self: center;
+  max-width: 320px;
+}
+
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -472,6 +495,25 @@ select[aria-invalid="true"] {
   grid-column: 1 / -1;
   border-color: #f0b49b;
   background: #fffaf6;
+}
+
+.next-delayed-panel {
+  display: grid;
+  gap: 10px;
+  border: 1px solid #f0b49b;
+  border-radius: 8px;
+  margin-bottom: 18px;
+  padding: 18px;
+  background: #fffaf6;
+}
+
+.detail-list.compact {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.countdown-time {
+  font-size: 1.65rem;
+  font-weight: 800;
 }
 
 .task-card-topline,
@@ -869,6 +911,14 @@ th {
   .actions,
   .form-actions {
     display: grid;
+  }
+
+  .recognition-options {
+    grid-template-columns: 1fr;
+  }
+
+  .detail-list.compact {
+    grid-template-columns: 1fr;
   }
 
   .button {

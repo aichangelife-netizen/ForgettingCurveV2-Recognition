@@ -56,6 +56,7 @@ export type LearningNextItem = {
   task_item_id: number | null;
   item_order: number | null;
   source_text: string | null;
+  answer_options: string[];
   attempt_count: number | null;
   consecutive_correct_count: number | null;
   mastery_threshold: number;

@@ -27,7 +27,13 @@ from app.schemas.delayed_recall import (
 )
 from app.schemas.languages import LanguagePairResponse, LanguageSummary
 from app.services.languages import active_vocabulary_count
-from app.services.learning import normalize_answer
+from app.services.recognition import (
+    DONT_REMEMBER_RESPONSE,
+    RecognitionOptionsError,
+    normalize_answer,
+    recognition_answer_options,
+    validate_recognition_answer,
+)
 from app.services.scheduling import reconcile_participant_tasks
 
 
@@ -101,6 +107,11 @@ def get_next_delayed_test_item(
         task_item_id=next_item.id,
         item_order=next_item.item_order,
         source_text=next_item.source_text_snapshot,
+        answer_options=_recognition_options_or_raise(
+            task,
+            next_item,
+            sequence=answered_count + 1,
+        ),
         answered_item_count=answered_count,
         remaining_item_count=total_count - answered_count,
         total_item_count=total_count,
@@ -124,15 +135,26 @@ def submit_delayed_recall_attempt(
             "Response time must be non-negative.",
         )
 
-    normalized_answer = normalize_answer(user_answer)
-    if not normalized_answer:
-        raise DelayedRecallServiceError("empty_answer", "Answer is required.")
-
     item = _require_task_item(task, task_item_id)
     if _attempt_exists(db, item.id):
         raise DelayedRecallServiceError(
             "delayed_attempt_already_recorded",
             "This delayed-test prompt has already received a response.",
+            409,
+        )
+    ordered_items = _delayed_recall_order(task)
+    answered_ids = _answered_item_ids(db, task.id)
+    next_item = next((item for item in ordered_items if item.id not in answered_ids), None)
+    if next_item is None:
+        raise DelayedRecallServiceError(
+            "delayed_test_complete",
+            "Delayed test has no remaining prompts.",
+            409,
+        )
+    if next_item.id != item.id:
+        raise DelayedRecallServiceError(
+            "delayed_item_not_current",
+            "Delayed-test response does not match the current prompt.",
             409,
         )
     if item.anchor_at is None or item.scheduled_at is None:
@@ -142,6 +164,15 @@ def submit_delayed_recall_attempt(
             409,
         )
 
+    answer_options = _recognition_options_or_raise(
+        task,
+        item,
+        sequence=len(answered_ids) + 1,
+    )
+    normalized_answer = _validate_recognition_answer_or_raise(
+        user_answer,
+        answer_options,
+    )
     now = utc_now()
     anchor_at = _as_aware(item.anchor_at)
     scheduled_at = _as_aware(item.scheduled_at)
@@ -152,7 +183,10 @@ def submit_delayed_recall_attempt(
         experiment_task_item_id=item.id,
         user_answer=user_answer,
         normalized_answer=normalized_answer,
-        is_correct=normalized_answer == normalized_canonical,
+        is_correct=(
+            user_answer != DONT_REMEMBER_RESPONSE
+            and normalized_answer == normalized_canonical
+        ),
         response_time_ms=response_time_ms,
         attempted_at=now,
         actual_retention_seconds=int((now - anchor_at).total_seconds()),
@@ -467,6 +501,34 @@ def _assigned_item_count(db: Session, task_id: int) -> int:
             ExperimentTaskItem.experiment_task_id == task_id
         )
     ) or 0
+
+
+def _recognition_options_or_raise(
+    task: ExperimentTask,
+    item: ExperimentTaskItem,
+    *,
+    sequence: int,
+) -> list[str]:
+    try:
+        return recognition_answer_options(
+            task,
+            item,
+            phase="delayed-recognition",
+            sequence=sequence,
+        )
+    except RecognitionOptionsError as exc:
+        raise DelayedRecallServiceError(exc.code, exc.message, 409) from exc
+
+
+def _validate_recognition_answer_or_raise(
+    user_answer: str,
+    answer_options: list[str],
+) -> str:
+    try:
+        return validate_recognition_answer(user_answer, answer_options)
+    except RecognitionOptionsError as exc:
+        status_code = 400 if exc.code == "empty_answer" else 409
+        raise DelayedRecallServiceError(exc.code, exc.message, status_code) from exc
 
 
 def _task_attempts(db: Session, task_id: int) -> list[DelayedRecallAttempt]:

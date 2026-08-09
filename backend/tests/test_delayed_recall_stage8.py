@@ -24,6 +24,7 @@ from app.db.models import (
     VocabularyItem,
 )
 from app.main import app
+from app.services.recognition import DONT_REMEMBER_RESPONSE, normalize_answer
 
 
 @pytest.fixture()
@@ -130,7 +131,8 @@ def test_start_progress_and_next_are_due_only_deterministic_and_no_feedback(
     assert first_next.status_code == 200
     assert resumed_next.json() == first_next.json()
     assert first_next.json()["prompt_sequence_number"] == 1
-    assert first_next.json()["total_item_count"] == 2
+    assert first_next.json()["total_item_count"] == 4
+    assert len(first_next.json()["answer_options"]) == 4
     assert "canonical" not in first_next.text
     assert "correct" not in first_next.text
     assert "target" not in first_next.text
@@ -144,10 +146,13 @@ def test_delayed_attempt_records_server_scored_observation_and_hides_correctness
         client, db_session, items_per_task=1, intervals_seconds=[60]
     )
     task = _make_due(db_session, tasks[0]["id"], retention_seconds=120, lateness_seconds=60)
-    item = _task_items(db_session, task.id)[0]
     assert client.post(
         f"/api/participants/{participant.id}/tasks/{task.id}/delayed-test/start"
     ).status_code == 200
+    next_item = client.get(
+        f"/api/participants/{participant.id}/tasks/{task.id}/delayed-test/next"
+    ).json()
+    item = db_session.get(ExperimentTaskItem, next_item["task_item_id"])
     before = datetime.now(timezone.utc)
 
     response = client.post(
@@ -169,13 +174,13 @@ def test_delayed_attempt_records_server_scored_observation_and_hides_correctness
     body = response.json()
     assert body["response_recorded"] is True
     assert body["answered_item_count"] == 1
-    assert body["remaining_item_count"] == 0
-    assert body["task_status"] == "completed"
-    assert body["experiment_status"] == "completed"
+    assert body["remaining_item_count"] == 3
+    assert body["task_status"] == "testing"
+    assert body["experiment_status"] == "active"
     assert "is_correct" not in response.text
     assert "canonical" not in response.text
     assert duplicate.status_code == 409
-    assert duplicate.json()["error"]["code"] == "delayed_test_already_completed"
+    assert duplicate.json()["error"]["code"] == "delayed_attempt_already_recorded"
 
     saved = db_session.scalar(select(DelayedRecallAttempt))
     assert saved is not None
@@ -188,6 +193,37 @@ def test_delayed_attempt_records_server_scored_observation_and_hides_correctness
     assert saved.is_valid_for_fitting is True
     assert saved.exclusion_reason is None
     assert db_session.get(ExperimentTaskItem, item.id).anchor_at == item.anchor_at
+
+
+def test_delayed_recognition_accepts_dont_remember_as_incorrect_observation(
+    client: TestClient, db_session: Session
+) -> None:
+    participant, tasks = _activated_waiting_experiment(
+        client, db_session, items_per_task=4, intervals_seconds=[60]
+    )
+    task = _make_due(db_session, tasks[0]["id"], retention_seconds=120, lateness_seconds=60)
+    assert client.post(
+        f"/api/participants/{participant.id}/tasks/{task.id}/delayed-test/start"
+    ).status_code == 200
+    next_item = client.get(
+        f"/api/participants/{participant.id}/tasks/{task.id}/delayed-test/next"
+    ).json()
+
+    response = client.post(
+        f"/api/participants/{participant.id}/tasks/{task.id}/delayed-test/attempts",
+        json={
+            "task_item_id": next_item["task_item_id"],
+            "user_answer": DONT_REMEMBER_RESPONSE,
+            "response_time_ms": 345,
+        },
+    )
+
+    assert response.status_code == 200
+    assert "is_correct" not in response.text
+    saved = db_session.scalar(select(DelayedRecallAttempt))
+    assert saved is not None
+    assert saved.user_answer == DONT_REMEMBER_RESPONSE
+    assert saved.is_correct is False
 
 
 def test_results_are_aggregate_only_after_completion(
@@ -207,31 +243,55 @@ def test_results_are_aggregate_only_after_completion(
     assert client.post(
         f"/api/participants/{participant.id}/tasks/{task.id}/delayed-test/start"
     ).status_code == 200
+    first_next = client.get(
+        f"/api/participants/{participant.id}/tasks/{task.id}/delayed-test/next"
+    ).json()
+    first_item = db_session.get(ExperimentTaskItem, first_next["task_item_id"])
     assert client.post(
         f"/api/participants/{participant.id}/tasks/{task.id}/delayed-test/attempts",
-        json={"task_item_id": items[0].id, "user_answer": items[0].canonical_target_text_snapshot},
+        json={
+            "task_item_id": first_next["task_item_id"],
+            "user_answer": first_item.canonical_target_text_snapshot,
+        },
     ).status_code == 200
     partial_results = client.get(
         f"/api/participants/{participant.id}/tasks/{task.id}/delayed-test/results"
     )
     assert partial_results.status_code == 409
 
-    final = client.post(
-        f"/api/participants/{participant.id}/tasks/{task.id}/delayed-test/attempts",
-        json={"task_item_id": items[1].id, "user_answer": "wrong answer"},
-    )
+    final = None
+    while True:
+        next_response = client.get(
+            f"/api/participants/{participant.id}/tasks/{task.id}/delayed-test/next"
+        )
+        if next_response.status_code != 200:
+            break
+        next_body = next_response.json()
+        next_item = db_session.get(ExperimentTaskItem, next_body["task_item_id"])
+        user_answer = (
+            _distractor_from_options(next_body["answer_options"], next_item)
+            if final is None
+            else next_item.canonical_target_text_snapshot
+        )
+        final = client.post(
+            f"/api/participants/{participant.id}/tasks/{task.id}/delayed-test/attempts",
+            json={"task_item_id": next_body["task_item_id"], "user_answer": user_answer},
+        )
+        if final.json()["task_status"] == "completed":
+            break
     results = client.get(
         f"/api/participants/{participant.id}/tasks/{task.id}/delayed-test/results"
     )
 
+    assert final is not None
     assert final.json()["task_status"] == "completed"
     assert results.status_code == 200
     body = results.json()
-    assert body["correct_count"] == 1
+    assert body["correct_count"] == 3
     assert body["incorrect_count"] == 1
-    assert body["accuracy"] == 0.5
+    assert body["accuracy"] == 0.75
     assert body["planned_interval_seconds"] == 60
-    assert body["valid_observation_count"] == 2
+    assert body["valid_observation_count"] == 4
     assert body["excluded_observation_count"] == 0
     assert body["min_actual_retention_seconds"] <= body["median_actual_retention_seconds"]
     assert body["median_actual_retention_seconds"] <= body["max_actual_retention_seconds"]
@@ -280,13 +340,19 @@ def _activated_waiting_experiment(
             ("cafe", "cafe"),
             ("cat", "gato"),
             ("tree", "arbol"),
+            ("moon", "luna"),
+            ("sun", "sol"),
+            ("book", "libro"),
+            ("school", "escuela"),
+            ("bread", "pan"),
         ],
     )
+    effective_items_per_task = max(4, items_per_task)
     draft = client.post(
         f"/api/participants/{participant.id}/experiments",
         json={
             "language_pair_id": pair.id,
-            "items_per_task": items_per_task,
+            "items_per_task": effective_items_per_task,
             "intervals_seconds": intervals_seconds,
             "random_seed": 23,
         },
@@ -300,14 +366,11 @@ def _activated_waiting_experiment(
     for item_id in [item.id for item in _task_items(db, task_id)]:
         item = db.get(ExperimentTaskItem, item_id)
         target = item.canonical_target_text_snapshot
-        assert client.post(
-            f"/api/participants/{participant.id}/tasks/{task_id}/learning/attempts",
-            json={"task_item_id": item.id, "user_answer": target},
-        ).status_code == 200
-        assert client.post(
-            f"/api/participants/{participant.id}/tasks/{task_id}/learning/attempts",
-            json={"task_item_id": item.id, "user_answer": target},
-        ).status_code == 200
+        for _ in range(2):
+            assert client.post(
+                f"/api/participants/{participant.id}/tasks/{task_id}/learning/attempts",
+                json={"task_item_id": item.id, "user_answer": target},
+            ).status_code == 200
     db.expire_all()
     for item in _task_items(db, task_id):
         assert client.post(
@@ -388,6 +451,18 @@ def _task_items(db: Session, task_id: int) -> list[ExperimentTaskItem]:
             .where(ExperimentTaskItem.experiment_task_id == task_id)
             .order_by(ExperimentTaskItem.item_order)
         )
+    )
+
+
+def _distractor_from_options(
+    answer_options: list[str],
+    item: ExperimentTaskItem,
+) -> str:
+    normalized_correct = normalize_answer(item.canonical_target_text_snapshot)
+    return next(
+        option
+        for option in answer_options
+        if normalize_answer(option) != normalized_correct
     )
 
 

@@ -60,6 +60,7 @@ class LearningNextItemResponse(BaseModel):
     task_item_id: int | None
     item_order: int | None
     source_text: str | None
+    answer_options: list[str]
     attempt_count: int | None
     consecutive_correct_count: int | None
     mastery_threshold: int

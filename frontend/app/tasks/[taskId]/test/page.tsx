@@ -1,11 +1,11 @@
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { PrimaryButton, PrimaryLinkButton, SecondaryLinkButton } from "@/components/ui/Buttons";
-import { TextInput } from "@/components/ui/Inputs";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { RecognitionChoices } from "@/components/ui/RecognitionChoices";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { EmptyState, ErrorState, InlineNotice, LoadingState } from "@/components/ui/States";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -25,6 +25,7 @@ import {
 import { listParticipantExperiments, type Experiment, type ExperimentTask } from "@/lib/api/experiments";
 import { languagePairDirectionLabel } from "@/lib/api/languages";
 import { useParticipantSession } from "@/lib/session/use-participant-session";
+import { formatJapanDateTime } from "@/lib/time";
 
 type LoadState = "loading" | "success" | "error" | "mismatch";
 type Mode = "due" | "testing" | "recorded" | "complete";
@@ -43,13 +44,11 @@ export default function RealDelayedTestPage() {
   const [nextItem, setNextItem] = useState<DelayedTestNextItem | null>(null);
   const [results, setResults] = useState<DelayedTestResults | null>(null);
   const [lastAttempt, setLastAttempt] = useState<DelayedRecallAttempt | null>(null);
-  const [answer, setAnswer] = useState("");
   const [promptShownAt, setPromptShownAt] = useState<number | null>(null);
   const [actionState, setActionState] = useState<
     "idle" | "starting" | "loading-next" | "submitting" | "loading-results"
   >("idle");
   const [errorMessage, setErrorMessage] = useState("");
-  const answerRef = useRef<HTMLInputElement | null>(null);
 
   const loadResults = useCallback(
     async (participantId: number, currentTaskId: number) => {
@@ -67,7 +66,6 @@ export default function RealDelayedTestPage() {
       setActionState("loading-next");
       const loadedNext = await getNextDelayedTestItem(participantId, currentTaskId);
       setNextItem(loadedNext);
-      setAnswer("");
       setLastAttempt(null);
       setMode("testing");
       setActionState("idle");
@@ -132,7 +130,6 @@ export default function RealDelayedTestPage() {
 
   useEffect(() => {
     if (mode === "testing" && nextItem?.task_item_id && actionState === "idle") {
-      answerRef.current?.focus();
       setPromptShownAt(performance.now());
     }
   }, [actionState, mode, nextItem?.task_item_id]);
@@ -170,13 +167,12 @@ export default function RealDelayedTestPage() {
     }
   }
 
-  async function submitAnswer() {
+  async function submitAnswer(selectedAnswer: string) {
     if (
       !session ||
       !task ||
       !nextItem ||
-      actionState !== "idle" ||
-      !answer.trim()
+      actionState !== "idle"
     ) {
       return;
     }
@@ -188,7 +184,7 @@ export default function RealDelayedTestPage() {
         : undefined;
       const recorded = await submitDelayedRecallAttempt(session.participantId, task.id, {
         task_item_id: nextItem.task_item_id,
-        user_answer: answer,
+        user_answer: selectedAnswer,
         response_time_ms: elapsedMs,
       });
       setLastAttempt(recorded);
@@ -288,7 +284,7 @@ export default function RealDelayedTestPage() {
   return (
     <PageContainer size="narrow">
       <SectionHeader
-        eyebrow="Delayed recall"
+        eyebrow="Delayed Recognition"
         title={languagePairDirectionLabel(experiment.language_pair)}
         description={`Task ${task.task_order}, ${formatInterval(task.interval_seconds)} planned retention interval.`}
       />
@@ -302,7 +298,7 @@ export default function RealDelayedTestPage() {
       {mode === "due" ? (
         <SurfaceCard className="study-card">
           <div className="study-meta">
-            <StatusBadge tone="priority">Delayed Test Due</StatusBadge>
+            <StatusBadge tone="priority">Delayed Recognition Due</StatusBadge>
             <span>{testState.total_item_count} prompts</span>
           </div>
           <h2>Ready for Task {task.task_order}</h2>
@@ -317,7 +313,7 @@ export default function RealDelayedTestPage() {
             </div>
             <div>
               <dt>Due time</dt>
-              <dd>{formatDateTime(task.due_at)}</dd>
+              <dd>{formatJapanDateTime(task.due_at)}</dd>
             </div>
             <div>
               <dt>Items</dt>
@@ -325,15 +321,16 @@ export default function RealDelayedTestPage() {
             </div>
           </dl>
           <p className="lede">
-            Responses are recorded without feedback while the delayed test is active.
-            Aggregate results appear after every prompt is answered.
+            Select the target-language answer that you recognize. If you cannot
+            recognize the answer or are too uncertain, choose &quot;I don&apos;t remember&quot;.
+            No correctness feedback will be shown during this test.
           </p>
           <div className="form-actions">
             <PrimaryButton
               disabled={actionState !== "idle"}
               onClick={startTest}
             >
-              {actionState === "starting" ? "Starting..." : "Start Delayed Test"}
+              {actionState === "starting" ? "Starting..." : "Start Delayed Recognition"}
             </PrimaryButton>
             <SecondaryLinkButton href={`/experiments/${experiment.id}`}>
               Return to Experiment
@@ -345,7 +342,7 @@ export default function RealDelayedTestPage() {
       {mode === "testing" && nextItem ? (
         <SurfaceCard className="study-card">
           <div className="study-meta">
-            <StatusBadge tone="priority">Delayed Test</StatusBadge>
+            <StatusBadge tone="priority">Delayed Recognition</StatusBadge>
             <span>
               Prompt {nextItem.prompt_sequence_number} of {nextItem.total_item_count}
             </span>
@@ -358,28 +355,11 @@ export default function RealDelayedTestPage() {
           <div className="prompt-card" aria-label="Source-language prompt">
             {nextItem.source_text}
           </div>
-          <form
-            className="form-stack"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submitAnswer();
-            }}
-          >
-            <TextInput
-              id="delayed-answer"
-              inputRef={answerRef}
-              label="Target-language answer"
-              onChange={setAnswer}
-              onEnter={submitAnswer}
-              value={answer}
-            />
-            <PrimaryButton
-              disabled={actionState === "submitting" || !answer.trim()}
-              type="submit"
-            >
-              {actionState === "submitting" ? "Recording..." : "Submit Response"}
-            </PrimaryButton>
-          </form>
+          <RecognitionChoices
+            answerOptions={nextItem.answer_options}
+            disabled={actionState === "submitting"}
+            onSelect={(selectedAnswer) => void submitAnswer(selectedAnswer)}
+          />
         </SurfaceCard>
       ) : null}
 
@@ -416,10 +396,10 @@ export default function RealDelayedTestPage() {
       {mode === "complete" && results ? (
         <SurfaceCard className="study-card">
           <div className="study-meta">
-            <StatusBadge tone="success">Delayed Test Complete</StatusBadge>
+            <StatusBadge tone="success">Delayed Recognition Complete</StatusBadge>
             <span>Task {results.task_order}</span>
           </div>
-          <h2>Delayed Test Complete</h2>
+          <h2>Delayed Recognition Complete</h2>
           <dl className="detail-list">
             <div>
               <dt>Accuracy</dt>
@@ -496,14 +476,4 @@ function formatInterval(seconds: number): string {
     return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
   }
   return `${seconds} ${seconds === 1 ? "second" : "seconds"}`;
-}
-
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return "Not scheduled";
-  }
-  return new Intl.DateTimeFormat("en", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
 }

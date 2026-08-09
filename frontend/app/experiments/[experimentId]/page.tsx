@@ -32,6 +32,7 @@ import {
 } from "@/lib/api/experiments";
 import { languagePairDirectionLabel } from "@/lib/api/languages";
 import { useParticipantSession } from "@/lib/session/use-participant-session";
+import { formatJapanDateTime } from "@/lib/time";
 
 export default function ParticipantExperimentDetailPage() {
   const router = useRouter();
@@ -387,7 +388,7 @@ function TaskTable({
                 {task.status === "learning" || task.status === "activation_review"
                   ? `${task.mastered_item_count} / ${task.assigned_item_count} mastered`
                   : task.status === "waiting"
-                    ? `Waiting until ${formatDateTime(task.due_at)}`
+                    ? `Waiting until ${formatJapanDateTime(task.due_at)}`
                   : task.status === "due"
                     ? "Delayed Test Due"
                   : task.status === "testing"
@@ -512,15 +513,7 @@ function formatStatus(status: string): string {
     .join(" ");
 }
 
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return "Not scheduled";
-  }
-  return new Intl.DateTimeFormat("en", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
+
 
 function testingProgressLabel(progress: DelayedTestState | undefined): string {
   if (!progress) {

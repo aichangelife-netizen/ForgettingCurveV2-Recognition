@@ -1,0 +1,1 @@
+export const DONT_REMEMBER_RESPONSE = "__DONT_REMEMBER__";

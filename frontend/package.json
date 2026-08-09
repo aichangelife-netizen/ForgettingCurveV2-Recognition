@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "lint": "eslint .",
+    "start": "next start",
     "test": "vitest run"
   },
   "dependencies": {

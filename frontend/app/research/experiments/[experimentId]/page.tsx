@@ -6,6 +6,7 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { SurfaceCard } from "@/components/ui/SurfaceCard";
 import { EmptyState, ErrorState, InlineNotice } from "@/components/ui/States";
+import { formatJapanDateTime } from "@/lib/time";
 import {
   getResearchExperiment,
   type ResearchExperiment,
@@ -74,15 +75,15 @@ export default async function ExperimentDetailPage({ params }: PageProps) {
           </div>
           <div>
             <dt>Created</dt>
-            <dd>{formatDateTime(experiment.created_at)}</dd>
+            <dd>{formatJapanDateTime(experiment.created_at)}</dd>
           </div>
           <div>
             <dt>Activated</dt>
-            <dd>{formatDateTime(experiment.activated_at)}</dd>
+            <dd>{formatJapanDateTime(experiment.activated_at)}</dd>
           </div>
           <div>
             <dt>Completed</dt>
-            <dd>{formatDateTime(experiment.completed_at)}</dd>
+            <dd>{formatJapanDateTime(experiment.completed_at)}</dd>
           </div>
           <div>
             <dt>Task count</dt>
@@ -102,7 +103,7 @@ export default async function ExperimentDetailPage({ params }: PageProps) {
           </div>
           <div>
             <dt>Frozen assignment</dt>
-            <dd>{formatDateTime(experiment.assignment_frozen_at)}</dd>
+            <dd>{formatJapanDateTime(experiment.assignment_frozen_at)}</dd>
           </div>
         </dl>
       </SurfaceCard>
@@ -261,7 +262,7 @@ export default async function ExperimentDetailPage({ params }: PageProps) {
               </div>
               <div>
                 <dt>Fitted</dt>
-                <dd>{formatDateTime(experiment.curve.fitted_at)}</dd>
+                <dd>{formatJapanDateTime(experiment.curve.fitted_at)}</dd>
               </div>
             </dl>
           </SurfaceCard>
@@ -349,7 +350,7 @@ function TaskRow({ task }: { task: ResearchTaskSummary }) {
       <td>{formatRateOrUnavailable(task.accuracy)}</td>
       <td>{formatDuration(task.median_actual_retention_seconds)}</td>
       <td>{formatDuration(task.mean_lateness_seconds)}</td>
-      <td>{formatDateTime(task.completed_at)}</td>
+      <td>{formatJapanDateTime(task.completed_at)}</td>
     </tr>
   );
 }
@@ -372,15 +373,7 @@ function ExperimentNotFound() {
   );
 }
 
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return "Not recorded";
-  }
-  return new Intl.DateTimeFormat("en", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
+
 
 function formatDuration(seconds: number | null): string {
   if (seconds === null) {

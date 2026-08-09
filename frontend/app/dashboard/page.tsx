@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { PrimaryLinkButton, SecondaryButton, SecondaryLinkButton } from "@/components/ui/Buttons";
+import { NextDelayedTestCountdown } from "@/components/ui/NextDelayedTestCountdown";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/States";
@@ -14,6 +15,7 @@ import { listParticipantExperiments, type Experiment } from "@/lib/api/experimen
 import { languagePairDirectionLabel } from "@/lib/api/languages";
 import { clearParticipantSession } from "@/lib/session/participant-session";
 import { useParticipantSession } from "@/lib/session/use-participant-session";
+import { formatJapanDateTime } from "@/lib/time";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -24,6 +26,18 @@ export default function DashboardPage() {
     useState<Record<number, CurveEligibility>>({});
   const [loadState, setLoadState] = useState<"idle" | "loading" | "success" | "error">(
     "idle",
+  );
+
+  const refreshExperiments = useCallback(
+    async (participantId: number, showLoading = false) => {
+      if (showLoading) {
+        setLoadState("loading");
+      }
+      const loadedExperiments = await listParticipantExperiments(participantId);
+      setExperiments(loadedExperiments);
+      setLoadState("success");
+    },
+    [],
   );
 
   useEffect(() => {
@@ -37,10 +51,9 @@ export default function DashboardPage() {
 
     let ignore = false;
     setLoadState("loading");
-    listParticipantExperiments(sessionState.session.participantId)
-      .then((loadedExperiments) => {
+    refreshExperiments(sessionState.session.participantId)
+      .then(() => {
         if (!ignore) {
-          setExperiments(loadedExperiments);
           setLoadState("success");
         }
       })
@@ -53,7 +66,7 @@ export default function DashboardPage() {
     return () => {
       ignore = true;
     };
-  }, [router, sessionState]);
+  }, [refreshExperiments, router, sessionState]);
 
   useEffect(() => {
     if (!session || experiments.length === 0) {
@@ -193,6 +206,10 @@ export default function DashboardPage() {
               {formatStatus(currentExperiment.status)}
             </StatusBadge>
           </div>
+          <NextDelayedTestCountdown
+            onDue={() => void refreshExperiments(session.participantId)}
+            tasks={currentExperiment.tasks}
+          />
           <div className="task-grid">
             {currentExperiment.tasks.map((task) => (
               <article className="task-card" key={task.id}>
@@ -215,7 +232,7 @@ export default function DashboardPage() {
                       task.status === "activation_review"
                         ? `${task.mastered_item_count} / ${task.assigned_item_count} mastered`
                         : task.status === "waiting"
-                          ? `Waiting until ${formatDateTime(task.due_at)}`
+                          ? `Waiting until ${formatJapanDateTime(task.due_at)}`
                         : task.status === "testing"
                           ? "Delayed test in progress"
                         : task.status === "completed"
@@ -241,7 +258,7 @@ export default function DashboardPage() {
                 ) : null}
                 {task.status === "waiting" ? (
                   <PrimaryLinkButton href={`/tasks/${task.id}/waiting`}>
-                    Waiting until {formatDateTime(task.due_at)}
+                    Waiting until {formatJapanDateTime(task.due_at)}
                   </PrimaryLinkButton>
                 ) : null}
                 {task.status === "due" ? (
@@ -405,15 +422,7 @@ function curveDashboardLabel(eligibility: CurveEligibility | undefined): string 
   return "More Data Required";
 }
 
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return "Not scheduled";
-  }
-  return new Intl.DateTimeFormat("en", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
+
 
 function badgeTone(status: string): "neutral" | "success" | "warning" | "priority" {
   if (status === "active" || status === "ready" || status === "completed") {

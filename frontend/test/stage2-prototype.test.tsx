@@ -1,6 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import React from "react";
+import React, { act } from "react";
 import { AppHeader } from "@/components/ui/AppHeader";
+import {
+  NextDelayedTestCountdown,
+  formatCountdown,
+  selectNextDelayedTest,
+} from "@/components/ui/NextDelayedTestCountdown";
 import Home from "@/app/page";
 import CreateParticipantPage from "@/app/participant/create/page";
 import ResumeParticipantPage from "@/app/participant/resume/page";
@@ -51,6 +56,7 @@ vi.mock("next/navigation", () => ({
 describe("Stage 2 prototype", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     navigationMocks.push.mockReset();
     navigationMocks.replace.mockReset();
@@ -595,7 +601,8 @@ describe("Stage 2 prototype", () => {
       );
     });
     expect(await screen.findByLabelText("Source-language prompt")).toHaveTextContent("house");
-    expect(screen.queryByText("casa")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "casa" })).toBeInTheDocument();
+    expect(screen.queryByText(/Canonical answer/)).not.toBeInTheDocument();
   });
 
   it("resume with mastery_check_started_at enters mastery mode", async () => {
@@ -621,7 +628,7 @@ describe("Stage 2 prototype", () => {
     expect(screen.getByLabelText("Source-language prompt")).toHaveTextContent("house");
   });
 
-  it("enter submits a correct mastery answer and shows consecutive progress", async () => {
+  it("clicking a recognition option submits a correct mastery answer and shows consecutive progress", async () => {
     writeStoredSession({ participantId: 1 });
     mockFetch({
       "/api/participants/1/experiments": [
@@ -641,9 +648,7 @@ describe("Stage 2 prototype", () => {
 
     render(<RealTaskStudyPage />);
 
-    const input = await screen.findByLabelText("Target-language answer");
-    fireEvent.change(input, { target: { value: "casa" } });
-    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: "casa" }));
 
     expect(await screen.findByText("Correct")).toBeInTheDocument();
     expect(screen.getByText("Consecutive correct: 1 / 2")).toBeInTheDocument();
@@ -669,9 +674,7 @@ describe("Stage 2 prototype", () => {
 
     render(<RealTaskStudyPage />);
 
-    const input = await screen.findByLabelText("Target-language answer");
-    fireEvent.change(input, { target: { value: "wrong" } });
-    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: "agua" }));
 
     expect(await screen.findByText("Incorrect")).toBeInTheDocument();
     expect(screen.getByText("Canonical answer: casa")).toBeInTheDocument();
@@ -708,13 +711,12 @@ describe("Stage 2 prototype", () => {
 
     render(<RealTaskStudyPage />);
 
-    const input = await screen.findByLabelText("Target-language answer");
-    fireEvent.change(input, { target: { value: "casa" } });
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    const option = await screen.findByRole("button", { name: "casa" });
+    fireEvent.click(option);
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Submitting..." })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "casa" })).toBeDisabled();
     });
-    fireEvent.click(screen.getByRole("button", { name: "Submitting..." }));
+    fireEvent.click(screen.getByRole("button", { name: "casa" }));
 
     expect(
       fetchSpy.mock.calls.filter((call) =>
@@ -749,9 +751,7 @@ describe("Stage 2 prototype", () => {
 
     render(<RealTaskStudyPage />);
 
-    const input = await screen.findByLabelText("Target-language answer");
-    fireEvent.change(input, { target: { value: "casa" } });
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    fireEvent.click(await screen.findByRole("button", { name: "casa" }));
     await screen.findByText("Correct");
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
@@ -973,8 +973,8 @@ describe("Stage 2 prototype", () => {
 
     render(<RealDelayedTestPage />);
 
-    expect(await screen.findByRole("button", { name: "Start Delayed Test" })).toBeInTheDocument();
-    expect(screen.getByText(/without feedback/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Start Delayed Recognition" })).toBeInTheDocument();
+    expect(screen.getByText(/No correctness feedback/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Target-language answer")).not.toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalledWith(
       expect.stringContaining("/api/participants/1/tasks/701/delayed-test/start"),
@@ -1000,14 +1000,14 @@ describe("Stage 2 prototype", () => {
 
     render(<RealDelayedTestPage />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Start Delayed Test" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start Delayed Recognition" }));
 
     expect(await screen.findByLabelText("Source-language prompt")).toHaveTextContent("house");
     expect(fetchSpy).toHaveBeenCalledWith(
       expect.stringContaining("/api/participants/1/tasks/701/delayed-test/start"),
       expect.objectContaining({ method: "POST" }),
     );
-    expect(screen.queryByText("casa")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "casa" })).toBeInTheDocument();
     expect(screen.queryByText("Correct")).not.toBeInTheDocument();
     expect(screen.queryByText("Canonical answer")).not.toBeInTheDocument();
   });
@@ -1043,9 +1043,7 @@ describe("Stage 2 prototype", () => {
 
     render(<RealDelayedTestPage />);
 
-    const input = await screen.findByLabelText("Target-language answer");
-    fireEvent.change(input, { target: { value: "casa" } });
-    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: "casa" }));
 
     expect(await screen.findByText("Response recorded")).toBeInTheDocument();
     expect(screen.queryByText("Correct")).not.toBeInTheDocument();
@@ -1081,12 +1079,10 @@ describe("Stage 2 prototype", () => {
 
     render(<RealDelayedTestPage />);
 
-    const input = await screen.findByLabelText("Target-language answer");
-    fireEvent.change(input, { target: { value: "casa" } });
-    fireEvent.click(screen.getByRole("button", { name: "Submit Response" }));
+    fireEvent.click(await screen.findByRole("button", { name: "casa" }));
     fireEvent.click(await screen.findByRole("button", { name: "View Results" }));
 
-    expect(await screen.findByRole("heading", { name: "Delayed Test Complete" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Delayed Recognition Complete" })).toBeInTheDocument();
     expect(screen.getByText("50%")).toBeInTheDocument();
     expect(screen.getByText("1 of 2")).toBeInTheDocument();
     expect(screen.queryByText("task_item_id")).not.toBeInTheDocument();
@@ -1289,7 +1285,7 @@ describe("Stage 2 prototype", () => {
     expect(await screen.findByRole("heading", { name: "Personal Forgetting Curve V1" })).toBeInTheDocument();
     expect(screen.getByText("1 fixed")).toBeInTheDocument();
     expect(screen.getByText("R(t) = exp[-(t/T)^c]")).toBeInTheDocument();
-    expect(screen.getByText("Retention time uses a log-scaled x-axis. Markers are aggregate observed points; the line is the fitted exponential-power curve.")).toBeInTheDocument();
+    expect(screen.getByText("Retention time uses a configurable linear x-axis. Markers are aggregate observed points; the line is the fitted exponential-power curve.")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Fitted curve with observed aggregate markers" })).toBeInTheDocument();
     expect(screen.getByRole("table", { name: "Observed aggregate points" })).toBeInTheDocument();
     expect(screen.getByRole("table", { name: "Curve version history" })).toBeInTheDocument();
@@ -1848,6 +1844,99 @@ describe("Stage 2 prototype", () => {
     expect(
       screen.queryByRole("link", { name: "Create New Experiment" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("selects the nearest waiting delayed test by due timestamp", () => {
+    const selected = selectNextDelayedTest(
+      [
+        apiExperimentTask(1, "waiting", 2, { due_at: "2026-08-09T13:00:00Z" }),
+        apiExperimentTask(2, "ready", 2),
+        apiExperimentTask(3, "waiting", 2, { due_at: "2026-08-09T12:30:00Z" }),
+      ],
+      Date.parse("2026-08-09T12:00:00Z"),
+    );
+
+    expect(selected).toMatchObject({
+      taskId: 703,
+      taskOrder: 3,
+      dueAt: "2026-08-09T12:30:00Z",
+      readyNow: false,
+    });
+  });
+
+  it("does not select a fake future countdown when no waiting delayed test exists", () => {
+    expect(
+      selectNextDelayedTest(
+        [
+          apiExperimentTask(1, "ready", 2),
+          apiExperimentTask(2, "completed", 2),
+        ],
+        Date.parse("2026-08-09T12:00:00Z"),
+      ),
+    ).toBeNull();
+  });
+
+  it("shows already-due delayed tests as ready now", () => {
+    const selected = selectNextDelayedTest(
+      [
+        apiExperimentTask(1, "waiting", 2, { due_at: "2026-08-09T13:00:00Z" }),
+        apiExperimentTask(2, "due", 2, { due_at: "2026-08-09T11:00:00Z" }),
+      ],
+      Date.parse("2026-08-09T12:00:00Z"),
+    );
+
+    expect(selected).toMatchObject({
+      taskId: 702,
+      taskOrder: 2,
+      readyNow: true,
+    });
+  });
+
+  it("formats delayed-test countdowns without giant hour counts", () => {
+    expect(
+      formatCountdown(
+        2 * 86400 * 1000 + 3 * 3600 * 1000 + 14 * 60 * 1000 + 35 * 1000,
+      ),
+    ).toBe("2 days 03:14:35");
+    expect(formatCountdown(-1000)).toBe("00:00:00");
+  });
+
+  it("renders the next delayed-test countdown and refreshes once at zero", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-09T12:00:00Z"));
+    const refresh = vi.fn();
+
+    render(
+      <NextDelayedTestCountdown
+        onDue={refresh}
+        tasks={[
+          apiExperimentTask(1, "waiting", 2, { due_at: "2026-08-09T12:00:05Z" }),
+          apiExperimentTask(2, "ready", 2),
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("Task 1")).toBeInTheDocument();
+    expect(screen.getByText("Available in")).toBeInTheDocument();
+    expect(screen.getByText("00:00:05")).toBeInTheDocument();
+    expect(screen.getByText("Aug 9, 2026, 9:00 PM")).toBeInTheDocument();
+
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(screen.getByText("00:00:04")).toBeInTheDocument();
+
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("00:00:00")).toBeInTheDocument();
+
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 
   it("the mock dashboard remains available at its demo route", () => {
@@ -2468,6 +2557,7 @@ function apiNextItem() {
     task_item_id: 9001,
     item_order: 1,
     source_text: "house",
+    answer_options: ["casa", "agua", "gato", "libro"],
     attempt_count: 0,
     consecutive_correct_count: 0,
     mastery_threshold: 2,
@@ -2636,6 +2726,7 @@ function apiDelayedNext(overrides: Partial<{
   task_item_id: number;
   item_order: number;
   source_text: string;
+  answer_options: string[];
   answered_item_count: number;
   remaining_item_count: number;
   prompt_sequence_number: number;
@@ -2646,6 +2737,7 @@ function apiDelayedNext(overrides: Partial<{
     task_item_id: overrides.task_item_id ?? 9001,
     item_order: overrides.item_order ?? 1,
     source_text: overrides.source_text ?? "house",
+    answer_options: overrides.answer_options ?? ["casa", "agua", "gato", "libro"],
     answered_item_count: answered,
     remaining_item_count: remaining,
     total_item_count: answered + remaining,

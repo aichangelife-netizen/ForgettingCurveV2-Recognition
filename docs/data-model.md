@@ -227,7 +227,7 @@ Vocabulary selection and task assignment become frozen when the experiment is ac
 
 `source_text_snapshot` and `canonical_target_text_snapshot` are copied from the selected vocabulary item at activation time. Later researcher corrections to the vocabulary table do not alter already-assigned participant task content.
 
-Stage 6 item counters are server-owned. Clients submit answers, but they cannot choose correctness, counters, or mastery state. `attempt_count` counts all saved learning attempts. `correct_count` counts correct attempts. `consecutive_correct_count` resets to zero after an incorrect attempt. `is_mastered` becomes true after two consecutive correct answers and `mastered_at` is set once.
+Stage 6 item counters are server-owned. Clients submit recognition choices, but they cannot choose correctness, counters, or mastery state. `attempt_count` counts all saved learning attempts. `correct_count` counts correct attempts. `consecutive_correct_count` resets to zero after an incorrect alternative or `__DONT_REMEMBER__`. `is_mastered` becomes true after two consecutive correct recognition answers and `mastered_at` is set once. Recognition distractors come from other target snapshots in the same task; no unrelated vocabulary is queried for normal experiment distractors.
 
 Stage 7 activation fields are server-owned. `anchor_at` is the server timestamp when the participant explicitly confirms the item in activation review. `activation_confirmed_at` represents the same confirmation event and is stored with the same value as `anchor_at`. `scheduled_at` is calculated as `anchor_at + experiment_tasks.interval_seconds`. `activation_review_order` records deterministic confirmation order within the task. Anchors are immutable after creation.
 
@@ -259,7 +259,7 @@ Learning attempts are teaching records only. They are not delayed-recall observa
 
 ## Delayed Recall Attempts
 
-Delayed recall attempts are database records in `delayed_recall_attempts`.
+Delayed recognition attempts are stored in the legacy `delayed_recall_attempts` table.
 
 Fields:
 
@@ -279,9 +279,9 @@ Fields:
 - `exclusion_reason`
 - `created_at`
 
-Each delayed recall attempt belongs to exactly one experiment task item. The schema enforces experiment/task/task-item consistency with foreign keys and enforces one delayed attempt per task item with a unique constraint.
+Each delayed recognition attempt belongs to exactly one experiment task item. The schema enforces experiment/task/task-item consistency with foreign keys and enforces one delayed attempt per task item with a unique constraint.
 
-The backend owns all scoring and timing fields. `attempted_at` uses server time. `actual_retention_seconds` is calculated from the item-level `anchor_at`, not from task-level activation time. `planned_interval_seconds` snapshots the task interval. `lateness_seconds` is `max(0, attempted_at - scheduled_at)`.
+The backend owns all scoring and timing fields. `user_answer` stores a selected target text or the internal `__DONT_REMEMBER__` value. `is_correct` is true only for the canonical target answer; wrong alternatives and `__DONT_REMEMBER__` are scored as false for the main correct-recognition curve. `attempted_at` uses server time. `actual_retention_seconds` is calculated from the item-level `anchor_at`, not from task-level activation time. `planned_interval_seconds` snapshots the task interval. `lateness_seconds` is `max(0, attempted_at - scheduled_at)`.
 
 Answer normalization matches Stage 6: Unicode NFC, trim, collapse internal whitespace, and casefold. It does not remove accents or diacritics, transliterate, stem, strip punctuation, or use synonyms. Correctness is scored against the frozen `experiment_task_items.canonical_target_text_snapshot`.
 

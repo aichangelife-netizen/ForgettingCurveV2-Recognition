@@ -80,7 +80,7 @@ export function CurveVisualization({ curve }: { curve: CurveVisualizationModel }
         : curve.language_pair.display_name;
   const description = `Fitted normalized forgetting curve for ${languagePair}. Observed points range from ${formatDuration(
     minSeconds,
-  )} to ${formatDuration(maxSeconds)} with y-axis retention probability from 0 to 1.`;
+  )} to ${formatDuration(maxSeconds)} with y-axis recognition accuracy from 0 to 1.`;
 
   return (
     <figure className="curve-figure">
@@ -163,7 +163,7 @@ export function CurveVisualization({ curve }: { curve: CurveVisualizationModel }
           textAnchor="middle"
           transform={`translate(16 ${margin.top + plotHeight / 2}) rotate(-90)`}
         >
-          Retention probability
+          Recognition accuracy
         </text>
       </svg>
       <figcaption>

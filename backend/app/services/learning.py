@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-import re
-import unicodedata
-
 from sqlalchemy import Integer, Select, cast, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -28,6 +25,13 @@ from app.schemas.learning import (
     LearningTaskSummaryResponse,
 )
 from app.services.languages import active_vocabulary_count
+from app.services.recognition import (
+    DONT_REMEMBER_RESPONSE,
+    RecognitionOptionsError,
+    normalize_answer,
+    recognition_answer_options,
+    validate_recognition_answer,
+)
 from app.services.scheduling import reconcile_participant_tasks
 
 MASTERY_THRESHOLD = 2
@@ -45,17 +49,6 @@ class LearningServiceError(Exception):
         self.message = message
         self.status_code = status_code
         super().__init__(message)
-
-
-def normalize_answer(value: str) -> str:
-    normalized = unicodedata.normalize("NFC", value)
-    normalized = normalized.strip()
-    normalized = re.sub(r"\s+", " ", normalized)
-    return normalized.casefold()
-
-
-def is_answer_correct(user_answer: str, canonical_answer: str) -> bool:
-    return normalize_answer(user_answer) == normalize_answer(canonical_answer)
 
 
 def start_task(
@@ -169,6 +162,7 @@ def get_next_learning_item(
             task_item_id=None,
             item_order=None,
             source_text=None,
+            answer_options=[],
             attempt_count=None,
             consecutive_correct_count=None,
             mastery_threshold=MASTERY_THRESHOLD,
@@ -179,6 +173,11 @@ def get_next_learning_item(
         task_item_id=next_item.id,
         item_order=next_item.item_order,
         source_text=next_item.source_text_snapshot,
+        answer_options=_recognition_options_or_raise(
+            task,
+            next_item,
+            sequence=next_item.attempt_count + 1,
+        ),
         attempt_count=next_item.attempt_count,
         consecutive_correct_count=next_item.consecutive_correct_count,
         mastery_threshold=MASTERY_THRESHOLD,
@@ -208,13 +207,6 @@ def submit_learning_attempt(
             "Response time must be non-negative.",
         )
 
-    normalized_answer = normalize_answer(user_answer)
-    if not normalized_answer:
-        raise LearningServiceError(
-            "empty_answer",
-            "Answer is required.",
-        )
-
     item = _require_task_item(task, task_item_id)
     if item.is_mastered:
         raise LearningServiceError(
@@ -223,9 +215,21 @@ def submit_learning_attempt(
             409,
         )
 
+    answer_options = _recognition_options_or_raise(
+        task,
+        item,
+        sequence=item.attempt_count + 1,
+    )
+    normalized_answer = _validate_recognition_answer_or_raise(
+        user_answer,
+        answer_options,
+    )
     now = utc_now()
     normalized_canonical = normalize_answer(item.canonical_target_text_snapshot)
-    is_correct = normalized_answer == normalized_canonical
+    is_correct = (
+        user_answer != DONT_REMEMBER_RESPONSE
+        and normalized_answer == normalized_canonical
+    )
     attempt = LearningAttempt(
         experiment_id=task.experiment_id,
         experiment_task_id=task.id,
@@ -526,6 +530,34 @@ def _assigned_item_count(db: Session, task_id: int) -> int:
             ExperimentTaskItem.experiment_task_id == task_id
         )
     ) or 0
+
+
+def _recognition_options_or_raise(
+    task: ExperimentTask,
+    item: ExperimentTaskItem,
+    *,
+    sequence: int,
+) -> list[str]:
+    try:
+        return recognition_answer_options(
+            task,
+            item,
+            phase="mastery",
+            sequence=sequence,
+        )
+    except RecognitionOptionsError as exc:
+        raise LearningServiceError(exc.code, exc.message, 409) from exc
+
+
+def _validate_recognition_answer_or_raise(
+    user_answer: str,
+    answer_options: list[str],
+) -> str:
+    try:
+        return validate_recognition_answer(user_answer, answer_options)
+    except RecognitionOptionsError as exc:
+        status_code = 400 if exc.code == "empty_answer" else 409
+        raise LearningServiceError(exc.code, exc.message, status_code) from exc
 
 
 def _serialize_language_pair(db: Session, pair: LanguagePair) -> LanguagePairResponse:

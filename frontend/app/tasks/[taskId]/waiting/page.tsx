@@ -11,6 +11,7 @@ import { SurfaceCard } from "@/components/ui/SurfaceCard";
 import { getTaskSchedule, type TaskSchedule } from "@/lib/api/activation";
 import { languagePairDirectionLabel } from "@/lib/api/languages";
 import { useParticipantSession } from "@/lib/session/use-participant-session";
+import { formatJapanDateTime } from "@/lib/time";
 
 export default function WaitingTaskPage() {
   const router = useRouter();
@@ -168,11 +169,11 @@ export default function WaitingTaskPage() {
           <dl className="detail-list">
             <div>
               <dt>Activated</dt>
-              <dd>{formatDateTime(schedule.activated_at)}</dd>
+              <dd>{formatJapanDateTime(schedule.activated_at)}</dd>
             </div>
             <div>
               <dt>Due</dt>
-              <dd>{formatDateTime(schedule.due_at)}</dd>
+              <dd>{formatJapanDateTime(schedule.due_at)}</dd>
             </div>
             <div>
               <dt>Retention interval</dt>
@@ -227,12 +228,3 @@ function formatRemaining(seconds: number): string {
   return `${minutes} ${minutes === 1 ? "minute" : "minutes"} ${remainingSeconds} ${remainingSeconds === 1 ? "second" : "seconds"}`;
 }
 
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return "Not scheduled";
-  }
-  return new Intl.DateTimeFormat("en", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}

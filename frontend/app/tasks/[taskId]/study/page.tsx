@@ -1,11 +1,11 @@
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { PrimaryButton, SecondaryButton, SecondaryLinkButton } from "@/components/ui/Buttons";
-import { TextInput } from "@/components/ui/Inputs";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { RecognitionChoices } from "@/components/ui/RecognitionChoices";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { EmptyState, ErrorState, InlineNotice, LoadingState } from "@/components/ui/States";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -44,20 +44,17 @@ export default function RealTaskStudyPage() {
   const [revealed, setRevealed] = useState(false);
   const [reachedFinalCard, setReachedFinalCard] = useState(false);
   const [nextItem, setNextItem] = useState<LearningNextItem | null>(null);
-  const [answer, setAnswer] = useState("");
   const [feedback, setFeedback] = useState<LearningAttempt | null>(null);
   const [promptShownAt, setPromptShownAt] = useState<number | null>(null);
   const [actionState, setActionState] = useState<
     "idle" | "starting" | "beginning" | "loading-next" | "submitting"
   >("idle");
   const [errorMessage, setErrorMessage] = useState("");
-  const answerRef = useRef<HTMLInputElement | null>(null);
 
   const loadNext = useCallback(async (participantId: number, currentTaskId: number) => {
     setActionState("loading-next");
     const loadedNext = await getNextLearningItem(participantId, currentTaskId);
     setNextItem(loadedNext);
-    setAnswer("");
     setFeedback(null);
     setTask((current) =>
       current
@@ -150,12 +147,6 @@ export default function RealTaskStudyPage() {
   }, [loadLearningState, router, sessionState, taskId]);
 
   useEffect(() => {
-    if (mode === "mastery" && !feedback) {
-      answerRef.current?.focus();
-    }
-  }, [mode, feedback, nextItem?.task_item_id]);
-
-  useEffect(() => {
     if (mode === "mastery" && nextItem?.task_item_id && !feedback) {
       setPromptShownAt(performance.now());
     }
@@ -202,14 +193,13 @@ export default function RealTaskStudyPage() {
     }
   }
 
-  async function submitAnswer() {
+  async function submitAnswer(selectedAnswer: string) {
     if (
       !session ||
       !task ||
       !nextItem?.task_item_id ||
       feedback ||
-      actionState !== "idle" ||
-      !answer.trim()
+      actionState !== "idle"
     ) {
       return;
     }
@@ -221,7 +211,7 @@ export default function RealTaskStudyPage() {
         : undefined;
       const result = await submitLearningAttempt(session.participantId, task.id, {
         task_item_id: nextItem.task_item_id,
-        user_answer: answer,
+        user_answer: selectedAnswer,
         response_time_ms: elapsedMs,
       });
       setFeedback(result);
@@ -408,25 +398,16 @@ export default function RealTaskStudyPage() {
           <div className="prompt-card" aria-label="Source-language prompt">
             {nextItem.source_text}
           </div>
-          <form
+          <div
             className="form-stack"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (feedback) {
-                void continueMastery();
-              } else {
-                void submitAnswer();
-              }
-            }}
           >
-            <TextInput
-              id="mastery-answer"
-              inputRef={answerRef}
-              label="Target-language answer"
-              onChange={setAnswer}
-              onEnter={feedback ? continueMastery : submitAnswer}
-              value={answer}
-            />
+            {!feedback ? (
+              <RecognitionChoices
+                answerOptions={nextItem.answer_options}
+                disabled={actionState === "submitting"}
+                onSelect={(selectedAnswer) => void submitAnswer(selectedAnswer)}
+              />
+            ) : null}
             {feedback ? (
               <div
                 className={`feedback-panel ${feedback.is_correct ? "correct" : "incorrect"}`}
@@ -440,13 +421,15 @@ export default function RealTaskStudyPage() {
                 </span>
               </div>
             ) : null}
-            <PrimaryButton
-              disabled={actionState === "submitting" || (!feedback && !answer.trim())}
-              type="submit"
-            >
-              {feedback ? "Continue" : actionState === "submitting" ? "Submitting..." : "Submit"}
-            </PrimaryButton>
-          </form>
+            {feedback ? (
+              <PrimaryButton
+                disabled={actionState === "submitting"}
+                onClick={continueMastery}
+              >
+                Continue
+              </PrimaryButton>
+            ) : null}
+          </div>
         </SurfaceCard>
       ) : null}
 

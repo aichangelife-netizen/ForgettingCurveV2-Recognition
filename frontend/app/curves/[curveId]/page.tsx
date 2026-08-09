@@ -2,6 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation";
 import React, { useEffect, useMemo, useState } from "react";
+import { SelectInput, TextInput } from "@/components/ui/Inputs";
 import { PrimaryLinkButton, SecondaryLinkButton } from "@/components/ui/Buttons";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { SectionHeader } from "@/components/ui/SectionHeader";
@@ -16,6 +17,23 @@ import {
 } from "@/lib/api/curves";
 import { languagePairDirectionLabel } from "@/lib/api/languages";
 import { useParticipantSession } from "@/lib/session/use-participant-session";
+import { formatJapanDateTime } from "@/lib/time";
+
+type XAxisTickUnit =
+  | "minutes"
+  | "hours"
+  | "days";
+
+const X_AXIS_UNIT_SECONDS: Record<
+  XAxisTickUnit,
+  number
+> = {
+  minutes: 60,
+  hours: 3600,
+  days: 86400,
+};
+
+const MAX_X_AXIS_TICKS = 200;
 
 export default function CurveDetailPage() {
   const router = useRouter();
@@ -26,6 +44,11 @@ export default function CurveDetailPage() {
   const [curve, setCurve] = useState<CurveModel | null>(null);
   const [history, setHistory] = useState<CurveModel[]>([]);
   const [loadState, setLoadState] = useState<"loading" | "success" | "error" | "mismatch">("loading");
+  const [xAxisTickValue, setXAxisTickValue] =
+  useState("1");
+
+  const [xAxisTickUnit, setXAxisTickUnit] =
+    useState<XAxisTickUnit>("hours");
 
   useEffect(() => {
     if (sessionState.status !== "ready") {
@@ -70,6 +93,53 @@ export default function CurveDetailPage() {
   }, [curveId, router, sessionState]);
 
   const points = useMemo(() => curve?.observed_points ?? [], [curve]);
+ 
+  const parsedXAxisTickValue =
+    Number(xAxisTickValue);
+
+  const xAxisValueError =
+    !Number.isFinite(parsedXAxisTickValue) ||
+    parsedXAxisTickValue <= 0
+      ? "Enter a positive interval."
+      : "";
+
+  const xAxisTickSeconds =
+    xAxisValueError
+      ? 3600
+      : parsedXAxisTickValue *
+        X_AXIS_UNIT_SECONDS[xAxisTickUnit];
+
+  const maxObservedRetentionSeconds =
+    points.length > 0
+      ? Math.max(
+          ...points.map(
+            (point) =>
+              point.maximum_actual_retention_seconds,
+          ),
+        )
+      : 0;
+
+  const requiredXAxisTickCount =
+    maxObservedRetentionSeconds > 0
+      ? Math.ceil(
+          maxObservedRetentionSeconds /
+            xAxisTickSeconds,
+        ) + 1
+      : 0;
+
+  const xAxisRangeError =
+    !xAxisValueError &&
+    requiredXAxisTickCount >
+      MAX_X_AXIS_TICKS
+      ? `This interval would create ${requiredXAxisTickCount} tick marks. Choose a larger interval.`
+      : "";
+
+  const xAxisError =
+    xAxisValueError || xAxisRangeError;
+
+ 
+
+ 
 
   if (sessionState.status === "checking") {
     return (
@@ -149,15 +219,70 @@ export default function CurveDetailPage() {
           <div>
             <h2>Observed Versus Predicted</h2>
             <p className="lede">
-              Retention time uses a log-scaled x-axis. Markers are aggregate
-              observed points; the line is the fitted exponential-power curve.
+              Retention time uses a configurable linear x-axis.
+              Markers are aggregate observed points; the line is the
+              fitted exponential-power curve.
             </p>
           </div>
           <StatusBadge tone={curve.converged ? "success" : "warning"}>
             {curve.converged ? "Converged" : "Not converged"}
           </StatusBadge>
+   
         </div>
-        <CurveSvg curve={curve} points={points} />
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns:
+              "minmax(180px, 260px) minmax(180px, 260px)",
+            gap: "16px",
+            alignItems: "end",
+            marginBottom: "20px",
+          }}
+        >
+          <TextInput
+            id="curve-x-axis-tick-value"
+            label="X-axis tick interval"
+            value={xAxisTickValue}
+            onChange={setXAxisTickValue}
+            inputMode="decimal"
+            error={xAxisError || undefined}
+            helpText="Sets the time difference between neighboring x-axis tick marks."
+          />
+
+          <SelectInput
+            id="curve-x-axis-tick-unit"
+            label="Unit"
+            value={xAxisTickUnit}
+            onChange={(value) =>
+              setXAxisTickUnit(
+                value as XAxisTickUnit,
+              )
+            }
+          >
+            <option value="minutes">
+              Minutes
+            </option>
+
+            <option value="hours">
+              Hours
+            </option>
+
+            <option value="days">
+              Days
+            </option>
+          </SelectInput>
+        </div>
+      {xAxisError ? null : (
+        <CurveSvg
+          curve={curve}
+          points={points}
+          tickSeconds={xAxisTickSeconds}
+          tickValue={parsedXAxisTickValue}
+          tickUnit={xAxisTickUnit}
+        />
+      )}
+        
         <dl className="detail-list">
           <div>
             <dt>Observations</dt>
@@ -177,7 +302,7 @@ export default function CurveDetailPage() {
           </div>
           <div>
             <dt>Fitted</dt>
-            <dd>{formatDateTime(curve.fitted_at)}</dd>
+            <dd>{formatJapanDateTime(curve.fitted_at)}</dd>
           </div>
           <div>
             <dt>Trigger experiment</dt>
@@ -237,7 +362,7 @@ export default function CurveDetailPage() {
                   <td>V{version.version}</td>
                   <td>{languagePairDirectionLabel(version.language_pair)}</td>
                   <td>Experiment {version.trigger_experiment.id}</td>
-                  <td>{formatDateTime(version.fitted_at)}</td>
+                 <td>{formatJapanDateTime(version.fitted_at)}</td>
                   <td>
                     <PrimaryLinkButton href={`/curves/${version.id}`}>
                       View Curve
@@ -257,80 +382,375 @@ export default function CurveDetailPage() {
   );
 }
 
+
 function CurveSvg({
   curve,
   points,
+  tickSeconds,
+  tickValue,
+  tickUnit,
 }: {
   curve: CurveModel;
   points: CurveObservedPoint[];
+  tickSeconds: number;
+  tickValue: number;
+  tickUnit: XAxisTickUnit;
 }) {
-  const width = 720;
   const height = 320;
-  const margin = { top: 24, right: 24, bottom: 52, left: 58 };
-  const minTime = Math.max(1, Math.min(...points.map((point) => point.minimum_actual_retention_seconds)));
-  const maxTime = Math.max(minTime + 1, Math.max(...points.map((point) => point.maximum_actual_retention_seconds)));
-  const logMin = Math.log(minTime);
-  const logMax = Math.log(maxTime);
-  const xScale = (seconds: number) =>
-    margin.left +
-    ((Math.log(Math.max(seconds, minTime)) - logMin) / (logMax - logMin || 1)) *
-      (width - margin.left - margin.right);
-  const yScale = (rate: number) =>
-    margin.top + (1 - rate) * (height - margin.top - margin.bottom);
-  const pathPoints = Array.from({ length: 72 }, (_, index) => {
-    const ratio = index / 71;
-    const seconds = Math.exp(logMin + ratio * (logMax - logMin));
-    const predicted = Math.exp(
-      -Math.pow(seconds / curve.time_scale_T_seconds, curve.shape_c),
+
+  const margin = {
+    top: 24,
+    right: 24,
+    bottom: 58,
+    left: 58,
+  };
+
+  if (points.length === 0) {
+    return (
+      <div className="curve-chart">
+        No observed points available.
+      </div>
     );
-    return `${xScale(seconds)},${yScale(predicted)}`;
-  });
+  }
+
+  // Largest actual retention time in the observed data.
+  const maxTime = Math.max(
+    ...points.map(
+      (point) =>
+        point.maximum_actual_retention_seconds,
+    ),
+  );
+
+  // Number of user-selected tick intervals needed.
+  //
+  // Example:
+  // maxTime = 13 hours
+  // tickSeconds = 5 hours
+  //
+  // maxUnits = ceil(13 / 5) = 3
+  //
+  // X axis becomes:
+  // 0h, 5h, 10h, 15h
+  const maxUnits = Math.max(
+    1,
+    Math.ceil(maxTime / tickSeconds),
+  );
+
+  const maxDisplaySeconds =
+    maxUnits * tickSeconds;
+
+  // Give every tick enough visual space.
+  // If there are many ticks, the graph becomes wider
+  // and the container can scroll horizontally.
+  const pixelsPerTick = 64;
+  const minimumPlotWidth = 638;
+
+  const plotWidth = Math.max(
+    minimumPlotWidth,
+    maxUnits * pixelsPerTick,
+  );
+
+  const width =
+    margin.left +
+    plotWidth +
+    margin.right;
+
+  const plotHeight =
+    height -
+    margin.top -
+    margin.bottom;
+
+  // Linear X axis.
+  const xScale = (seconds: number) => {
+    const safeSeconds = Math.max(
+      0,
+      Math.min(
+        seconds,
+        maxDisplaySeconds,
+      ),
+    );
+
+    return (
+      margin.left +
+      (safeSeconds / maxDisplaySeconds) *
+        plotWidth
+    );
+  };
+
+  const yScale = (rate: number) =>
+    margin.top +
+    (1 - rate) * plotHeight;
+
+  // One tick for each selected interval.
+  const xTicks = Array.from(
+    { length: maxUnits + 1 },
+    (_, index) => index,
+  );
+
+  // Smooth fitted curve.
+  const sampleCount = Math.max(
+    160,
+    Math.min(
+      400,
+      maxUnits * 6,
+    ),
+  );
+
+  const pathPoints = Array.from(
+    { length: sampleCount },
+    (_, index) => {
+      const ratio =
+        sampleCount === 1
+          ? 0
+          : index /
+            (sampleCount - 1);
+
+      const seconds =
+        ratio * maxDisplaySeconds;
+
+      const predicted = Math.exp(
+        -Math.pow(
+          seconds /
+            curve.time_scale_T_seconds,
+          curve.shape_c,
+        ),
+      );
+
+      return `${xScale(seconds)},${yScale(predicted)}`;
+    },
+  );
 
   return (
-    <div className="curve-chart" role="img" aria-label="Fitted curve with observed aggregate markers">
-      <svg viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
-        <line x1={margin.left} y1={margin.top} x2={margin.left} y2={height - margin.bottom} className="chart-axis" />
-        <line x1={margin.left} y1={height - margin.bottom} x2={width - margin.right} y2={height - margin.bottom} className="chart-axis" />
-        {[0, 0.25, 0.5, 0.75, 1].map((tick) => (
-          <g key={tick}>
-            <line x1={margin.left} x2={width - margin.right} y1={yScale(tick)} y2={yScale(tick)} className="chart-grid" />
-            <text x={margin.left - 10} y={yScale(tick) + 4} textAnchor="end" className="chart-label">
-              {tick.toFixed(2)}
-            </text>
-          </g>
-        ))}
-        <polyline points={pathPoints.join(" ")} className="chart-line" fill="none" />
-        {points.map((point) => (
-          <g key={point.id}>
-            <circle
-              cx={xScale(point.representative_actual_retention_seconds)}
-              cy={yScale(point.observed_retention_rate)}
-              r="5"
-              className="chart-marker observed"
-            />
-            <rect
-              x={xScale(point.representative_actual_retention_seconds) - 4}
-              y={yScale(point.predicted_retention_rate) - 4}
-              width="8"
-              height="8"
-              className="chart-marker predicted"
-            />
-          </g>
-        ))}
-        <text x={width / 2} y={height - 12} textAnchor="middle" className="chart-label">
-          Retention time (log scale)
-        </text>
-        <text x="18" y={height / 2} transform={`rotate(-90 18 ${height / 2})`} textAnchor="middle" className="chart-label">
-          Retention probability
-        </text>
-      </svg>
-      <div className="chart-legend" aria-label="Curve legend">
-        <span><span className="legend-line" /> Fitted curve</span>
-        <span><span className="legend-dot" /> Observed aggregate</span>
-        <span><span className="legend-square" /> Predicted at point</span>
+    <div
+      className="curve-chart"
+      role="img"
+      aria-label="Fitted curve with observed aggregate markers"
+    >
+      <div
+        style={{
+          overflowX: "auto",
+          overflowY: "hidden",
+        }}
+      >
+        <svg
+          width={width}
+          height={height}
+          viewBox={`0 0 ${width} ${height}`}
+          aria-hidden="true"
+        >
+          {/* Y axis */}
+          <line
+            x1={margin.left}
+            y1={margin.top}
+            x2={margin.left}
+            y2={height - margin.bottom}
+            className="chart-axis"
+          />
+
+          {/* X axis */}
+          <line
+            x1={margin.left}
+            y1={height - margin.bottom}
+            x2={width - margin.right}
+            y2={height - margin.bottom}
+            className="chart-axis"
+          />
+
+          {/* Y-axis grid and labels */}
+          {[0, 0.25, 0.5, 0.75, 1].map(
+            (tick) => (
+              <g key={tick}>
+                <line
+                  x1={margin.left}
+                  x2={width - margin.right}
+                  y1={yScale(tick)}
+                  y2={yScale(tick)}
+                  className="chart-grid"
+                />
+
+                <text
+                  x={margin.left - 10}
+                  y={yScale(tick) + 4}
+                  textAnchor="end"
+                  className="chart-label"
+                >
+                  {tick.toFixed(2)}
+                </text>
+              </g>
+            ),
+          )}
+
+          {/* X-axis ticks */}
+          {xTicks.map((unitIndex) => {
+            const seconds =
+              unitIndex * tickSeconds;
+
+            return (
+              <g key={unitIndex}>
+                <line
+                  x1={xScale(seconds)}
+                  x2={xScale(seconds)}
+                  y1={height - margin.bottom}
+                  y2={
+                    height -
+                    margin.bottom +
+                    6
+                  }
+                  className="chart-axis"
+                />
+
+                <text
+                  x={xScale(seconds)}
+                  y={
+                    height -
+                    margin.bottom +
+                    22
+                  }
+                  textAnchor="middle"
+                  className="chart-label"
+                >
+                  {formatXAxisTick(
+                    seconds,
+                    tickUnit,
+                  )}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Fitted curve */}
+          <polyline
+            points={pathPoints.join(" ")}
+            className="chart-line"
+            fill="none"
+          />
+
+          {/* Observed and predicted points */}
+          {points.map((point) => (
+            <g key={point.id}>
+              <circle
+                cx={xScale(
+                  point.representative_actual_retention_seconds,
+                )}
+                cy={yScale(
+                  point.observed_retention_rate,
+                )}
+                r="5"
+                className="chart-marker observed"
+              />
+
+              <rect
+                x={
+                  xScale(
+                    point.representative_actual_retention_seconds,
+                  ) - 4
+                }
+                y={
+                  yScale(
+                    point.predicted_retention_rate,
+                  ) - 4
+                }
+                width="8"
+                height="8"
+                className="chart-marker predicted"
+              />
+            </g>
+          ))}
+
+          {/* X-axis title */}
+          <text
+            x={width / 2}
+            y={height - 8}
+            textAnchor="middle"
+            className="chart-label"
+          >
+            Retention time
+            {" — tick interval: "}
+            {formatXAxisInterval(
+              tickValue,
+              tickUnit,
+            )}
+          </text>
+
+          {/* Y-axis title */}
+          <text
+            x="18"
+            y={height / 2}
+            transform={`rotate(-90 18 ${height / 2})`}
+            textAnchor="middle"
+            className="chart-label"
+          >
+            Recognition accuracy
+          </text>
+        </svg>
+      </div>
+
+      <div
+        className="chart-legend"
+        aria-label="Curve legend"
+      >
+        <span>
+          <span className="legend-line" />{" "}
+          Fitted curve
+        </span>
+
+        <span>
+          <span className="legend-dot" />{" "}
+          Observed aggregate
+        </span>
+
+        <span>
+          <span className="legend-square" />{" "}
+          Predicted at point
+        </span>
       </div>
     </div>
   );
+}
+
+function formatXAxisTick(
+  seconds: number,
+  unit: XAxisTickUnit,
+): string {
+  if (unit === "minutes") {
+    return `${formatNumber(
+      seconds / 60,
+    )}m`;
+  }
+
+  if (unit === "hours") {
+    return `${formatNumber(
+      seconds / 3600,
+    )}h`;
+  }
+
+  return `${formatNumber(
+    seconds / 86400,
+  )}d`;
+}
+
+function formatXAxisInterval(
+  value: number,
+  unit: XAxisTickUnit,
+): string {
+  const singular =
+    value === 1;
+
+  if (unit === "minutes") {
+    return `${formatNumber(value)} ${
+      singular ? "minute" : "minutes"
+    }`;
+  }
+
+  if (unit === "hours") {
+    return `${formatNumber(value)} ${
+      singular ? "hour" : "hours"
+    }`;
+  }
+
+  return `${formatNumber(value)} ${
+    singular ? "day" : "days"
+  }`;
 }
 
 function formatInterval(seconds: number): string {
@@ -349,12 +769,7 @@ function formatInterval(seconds: number): string {
   return `${seconds} ${seconds === 1 ? "second" : "seconds"}`;
 }
 
-function formatDateTime(value: string): string {
-  return new Intl.DateTimeFormat("en", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
+
 
 function formatNumber(value: number): string {
   return new Intl.NumberFormat("en", {

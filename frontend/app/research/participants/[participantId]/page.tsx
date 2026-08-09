@@ -5,6 +5,7 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { SurfaceCard } from "@/components/ui/SurfaceCard";
 import { EmptyState, ErrorState } from "@/components/ui/States";
+import { formatJapanDateTime } from "@/lib/time";
 import {
   getResearchParticipant,
   type ResearchCurveSummary,
@@ -60,7 +61,7 @@ export default async function ParticipantDetailPage({ params }: PageProps) {
           </div>
           <div>
             <dt>Created</dt>
-            <dd>{formatDateTime(data.participant.created_at)}</dd>
+            <dd>{formatJapanDateTime(data.participant.created_at)}</dd>
           </div>
           <div>
             <dt>Total experiments</dt>
@@ -135,7 +136,7 @@ export default async function ParticipantDetailPage({ params }: PageProps) {
                       </Link>
                     </td>
                     <td>{experiment.language_pair.display_name}</td>
-                    <td>{formatDateTime(experiment.created_at)}</td>
+                    <td>{formatJapanDateTime(experiment.created_at)}</td>
                     <td>
                       {experiment.completed_task_count} / {experiment.task_count}
                     </td>
@@ -200,7 +201,7 @@ export default async function ParticipantDetailPage({ params }: PageProps) {
                     <td>{formatNumber(curve.shape_c)}</td>
                     <td>{curve.valid_observation_count}</td>
                     <td>{curve.completed_time_point_count}</td>
-                    <td>{formatDateTime(curve.fitted_at)}</td>
+                    <td>{formatJapanDateTime(curve.fitted_at)}</td>
                     <td>
                       <Link
                         className="text-link"
@@ -267,15 +268,7 @@ function formatLanguagePairs(
   return pairs.map((pair) => pair.display_name).join(", ");
 }
 
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return "Not recorded";
-  }
-  return new Intl.DateTimeFormat("en", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
+
 
 function formatDuration(seconds: number): string {
   if (seconds < 60) {

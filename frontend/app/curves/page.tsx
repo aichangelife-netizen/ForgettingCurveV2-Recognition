@@ -11,6 +11,7 @@ import { SurfaceCard } from "@/components/ui/SurfaceCard";
 import { listCurves, type CurveModel } from "@/lib/api/curves";
 import { languagePairDirectionLabel } from "@/lib/api/languages";
 import { useParticipantSession } from "@/lib/session/use-participant-session";
+import { formatJapanDateTime } from "@/lib/time";
 
 export default function CurvesListPage() {
   const router = useRouter();
@@ -113,7 +114,7 @@ export default function CurvesListPage() {
                     <td>{formatNumber(curve.time_scale_T_seconds)}s</td>
                     <td>{formatNumber(curve.shape_c)}</td>
                     <td>{curve.valid_observation_count}</td>
-                    <td>{formatDateTime(curve.fitted_at)}</td>
+                    <td>{formatJapanDateTime(curve.fitted_at)}</td>
                     <td>
                       <PrimaryLinkButton href={`/curves/${curve.id}`}>
                         View Curve
@@ -156,12 +157,7 @@ function groupByLanguagePair(curves: CurveModel[]) {
   }));
 }
 
-function formatDateTime(value: string): string {
-  return new Intl.DateTimeFormat("en", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
+
 
 function formatNumber(value: number): string {
   return new Intl.NumberFormat("en", {

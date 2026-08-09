@@ -22,9 +22,9 @@ The project currently includes:
 - browser-only current participant session storage;
 - session-aware home, dashboard, participant switching, and new-experiment prototype routes;
 - real participant-owned experiments with grouped tasks and frozen vocabulary assignment;
-- group-scoped learning materials, study pass, and two-consecutive-correct mastery checks;
+- group-scoped learning materials, study pass, and two-consecutive-correct recognition mastery checks;
 - activation review with explicit item-level retention anchors, waiting schedules, due reconciliation, and next-task unlocking;
-- real delayed recall with one no-feedback response per anchored task item, item-level actual retention seconds, aggregate task results, and experiment completion;
+- real delayed recognition with one no-feedback response per anchored task item, item-level actual retention seconds, aggregate task results, and experiment completion;
 - explicit exponential-power personal curve fitting with append-only curve versions, exact attempt membership, and observed versus predicted aggregate points;
 - real read-only research participant registry, participant drill-downs, experiment drill-downs, task aggregates, retention summaries, and curve/no-curve states;
 - local-only research CSV exports for delayed-recall observations and learning attempts;
@@ -159,7 +159,7 @@ curl -X POST http://127.0.0.1:8000/api/participants/1/tasks/1/learning/attempts 
   -d '{"task_item_id":1,"user_answer":"apple","response_time_ms":1200}'
 ```
 
-Learning uses frozen task-item text snapshots. A task moves from `ready` to `learning` only after the participant starts it, and moves to `activation_review` only after every assigned item is mastered with two consecutive correct answers. Mastery completion makes activation review available; it is not the retention anchor.
+Learning uses frozen task-item text snapshots. Study still shows the full source-target pair. Mastery is a four-alternative recognition task with an "I don't remember" option. The four alternatives contain the canonical target answer plus three unique distractors sampled from other target answers in the same task; a task needs at least four unique target answers to support recognition testing. A task moves from `ready` to `learning` only after the participant starts it, and moves to `activation_review` only after every assigned item is mastered with two consecutive correct recognition answers. Mastery completion makes activation review available; it is not the retention anchor.
 
 Stage 7 activation APIs:
 
@@ -173,7 +173,7 @@ curl http://127.0.0.1:8000/api/participants/1/tasks/1/schedule
 
 Activation review shows each frozen source and canonical target once more. Confirming an item records server-side `anchor_at`, sets `scheduled_at = anchor_at + task.interval_seconds`, and starts that item's retention interval. When every item is anchored, the task becomes `waiting`, task `due_at` is set to the latest item `scheduled_at`, and exactly one next locked task is unlocked to `ready` when present. Backend reads reconcile `waiting -> due` when server time reaches `due_at`. Stage 7 does not collect delayed-test answers or create curve observations.
 
-Stage 8 delayed-recall APIs:
+Stage 8 delayed-recognition APIs:
 
 ```bash
 curl -X POST http://127.0.0.1:8000/api/participants/1/tasks/1/delayed-test/start
@@ -185,7 +185,7 @@ curl -X POST http://127.0.0.1:8000/api/participants/1/tasks/1/delayed-test/attem
 curl http://127.0.0.1:8000/api/participants/1/tasks/1/delayed-test/results
 ```
 
-Delayed tests start only when the backend says the task is due. During an active delayed test, API responses and the real frontend route do not reveal correctness, canonical answers, normalized canonical answers, or per-item results. The backend records one delayed-recall attempt per task item, calculates correctness and actual retention seconds from each item's `anchor_at`, and exposes aggregate task results only after the whole task is complete. Completing the final task completes the experiment. Stage 8 does not fit or persist forgetting-curve models.
+Delayed recognition tests start only when the backend says the task is due. Each prompt uses the same four-alternative recognition task with an "I don't remember" option, with distractors sampled from other target answers in the same task. During an active delayed test, API responses and the real frontend route do not reveal correctness, canonical answers, normalized canonical answers, or per-item results. The backend records one delayed-recall attempt per task item, stores ordinary selected target text or `__DONT_REMEMBER__` in `user_answer`, scores correct alternatives as 1 and wrong alternatives or "I don't remember" as 0, calculates actual retention seconds from each item's `anchor_at`, and exposes aggregate task results only after the whole task is complete. Completing the final task completes the experiment. Stage 8 does not fit or persist forgetting-curve models.
 
 Stage 9 curve APIs:
 
@@ -197,7 +197,7 @@ curl 'http://127.0.0.1:8000/api/participants/1/curves/latest?language_pair_id=1'
 curl http://127.0.0.1:8000/api/participants/1/curves/1
 ```
 
-Personal curves are scoped by `participant_id + language_pair_id`; directional pairs are never combined. The fitted function is `R(t) = exp[-(t/T)^c]` with `b = 1` fixed. Stage 9 uses valid item-level delayed-recall attempts, actual retention seconds, and Bernoulli maximum likelihood. Fitting is explicit, never automatic on GET, and requires at least five completed time points, five distinct planned intervals, mixed correct/incorrect valid observations, positive actual retention times, and complete delayed-attempt sets. Curve versions are append-only and persist their exact included attempt membership plus aggregate observed points.
+Personal curves are scoped by `participant_id + language_pair_id`; directional pairs are never combined. The fitted function is `R(t) = exp[-(t/T)^c]` with `b = 1` fixed. Stage 9 uses valid item-level delayed-recognition attempts, actual retention seconds, and Bernoulli maximum likelihood. Fitting is explicit, never automatic on GET, and requires at least five completed time points, five distinct planned intervals, mixed correct/incorrect valid observations, positive actual retention times, and complete delayed-attempt sets. No 25% guessing floor is applied; the fitted quantity is correct-recognition probability under this experimental procedure. Curve versions are append-only and persist their exact included attempt membership plus aggregate observed points.
 
 Stage 10A research read APIs:
 
@@ -239,7 +239,7 @@ Create a local `.env.local` from `frontend/.env.example` when needed.
 
 Participant pages are available at `/participant/create`, `/participant/resume`, `/participant/switch`, and `/dashboard`. The Stage 2 mock dashboard is preserved at `/demo/dashboard`.
 
-Participant experiment pages are available at `/experiments/[experimentId]`. Real task learning is available at `/tasks/[taskId]/study`, activation review at `/tasks/[taskId]/activation`, waiting status at `/tasks/[taskId]/waiting`, and real delayed recall at `/tasks/[taskId]/test` for the current participant session. Participant-facing language-pair labels render from the nested source and target language names, such as `Japanese → English`, instead of relying on stored pair display names. Personal curve pages are available at `/curves` and `/curves/[curveId]`. Demo task routes remain available at `/tasks/demo/study`, `/tasks/demo/waiting`, and `/tasks/demo/test`.
+Participant experiment pages are available at `/experiments/[experimentId]`. Real task learning is available at `/tasks/[taskId]/study`, activation review at `/tasks/[taskId]/activation`, waiting status at `/tasks/[taskId]/waiting`, and real delayed recognition at `/tasks/[taskId]/test` for the current participant session. Participant-facing language-pair labels render from the nested source and target language names, such as `Japanese → English`, instead of relying on stored pair display names. Personal curve pages are available at `/curves` and `/curves/[curveId]`. Demo task routes remain available at `/tasks/demo/study`, `/tasks/demo/waiting`, and `/tasks/demo/test`.
 
 Research pages are available at `/research`, `/research/participants`, `/research/participants/[participantId]`, `/research/experiments/[experimentId]`, `/research/languages`, `/research/language-pairs`, `/research/vocabulary`, and `/research/vocabulary/import`. Research participant and experiment drill-downs use real read-only backend data and remain isolated from participant browser session storage.
 

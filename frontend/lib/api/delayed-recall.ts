@@ -19,6 +19,7 @@ export type DelayedTestNextItem = {
   task_item_id: number;
   item_order: number;
   source_text: string;
+  answer_options: string[];
   answered_item_count: number;
   remaining_item_count: number;
   total_item_count: number;

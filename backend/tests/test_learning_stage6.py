@@ -22,6 +22,7 @@ from app.db.models import (
     VocabularyItem,
 )
 from app.main import app
+from app.services.recognition import DONT_REMEMBER_RESPONSE, normalize_answer
 
 
 @pytest.fixture()
@@ -174,7 +175,18 @@ def test_materials_are_current_task_snapshots_ordered_without_other_task_items(
     assert response.status_code == 200
     assert [item["item_order"] for item in body["materials"]] == [1, 2]
     assert {item["source_text_snapshot"] for item in body["materials"]}.issubset(
-        {"house", "water", "café"}
+        {
+            "house",
+            "water",
+            "café",
+            "cat",
+            "tree",
+            "moon",
+            "sun",
+            "book",
+            "school",
+            "bread",
+        }
     )
     locked_task_sources = {
         item.source_text_snapshot for item in _task_items(db_session, tasks[1]["id"])
@@ -224,22 +236,26 @@ def test_begin_check_is_idempotent_and_attempts_before_it_are_rejected(
 def test_balanced_next_item_selection_and_progress_are_deterministic(
     client: TestClient, db_session: Session
 ) -> None:
-    participant, _pair, tasks = _active_experiment(client, db_session, items_per_task=2)
+    participant, _pair, tasks = _active_experiment(client, db_session, items_per_task=4)
     task_id = tasks[0]["id"]
     assert client.post(f"/api/participants/{participant.id}/tasks/{task_id}/start").status_code == 200
     assert client.post(f"/api/participants/{participant.id}/tasks/{task_id}/learning/begin-check").status_code == 200
     first_next = client.get(f"/api/participants/{participant.id}/tasks/{task_id}/learning/next").json()
+    first_item = db_session.get(ExperimentTaskItem, first_next["task_item_id"])
+    wrong_answer = _distractor_from_options(first_next["answer_options"], first_item)
     wrong = client.post(
         f"/api/participants/{participant.id}/tasks/{task_id}/learning/attempts",
-        json={"task_item_id": first_next["task_item_id"], "user_answer": "wrong"},
+        json={"task_item_id": first_next["task_item_id"], "user_answer": wrong_answer},
     )
     second_next = client.get(f"/api/participants/{participant.id}/tasks/{task_id}/learning/next").json()
 
     assert wrong.status_code == 200
     assert wrong.json()["is_correct"] is False
     assert wrong.json()["consecutive_correct_count"] == 0
+    assert len(first_next["answer_options"]) == 4
+    assert first_item.canonical_target_text_snapshot in first_next["answer_options"]
     assert second_next["task_item_id"] != first_next["task_item_id"]
-    assert second_next["progress"]["remaining_item_count"] == 2
+    assert second_next["progress"]["remaining_item_count"] == 4
 
 
 @pytest.mark.parametrize(
@@ -259,12 +275,18 @@ def test_multilingual_answer_normalization(
     answer: str,
     expected: bool,
 ) -> None:
-    participant, pair = _seed_dataset(db_session, [("prompt", canonical)])
+    vocabulary = [
+        ("prompt", canonical),
+        ("distractor-1", "alpha"),
+        ("distractor-2", "beta"),
+        ("distractor-3", "cafe" if normalize_answer(canonical) != "cafe" else "gamma"),
+    ]
+    participant, pair = _seed_dataset(db_session, vocabulary)
     draft = client.post(
         f"/api/participants/{participant.id}/experiments",
         json={
             "language_pair_id": pair.id,
-            "items_per_task": 1,
+            "items_per_task": 4,
             "intervals_seconds": [60],
             "random_seed": 4,
         },
@@ -273,7 +295,7 @@ def test_multilingual_answer_normalization(
     task_id = draft["tasks"][0]["id"]
     client.post(f"/api/participants/{participant.id}/tasks/{task_id}/start")
     client.post(f"/api/participants/{participant.id}/tasks/{task_id}/learning/begin-check")
-    item_id = _task_items(db_session, task_id)[0].id
+    item_id = _item_by_target(db_session, task_id, canonical).id
 
     response = client.post(
         f"/api/participants/{participant.id}/tasks/{task_id}/learning/attempts",
@@ -287,7 +309,7 @@ def test_multilingual_answer_normalization(
 def test_invalid_attempts_are_rejected_without_partial_rows(
     client: TestClient, db_session: Session
 ) -> None:
-    participant, _pair, tasks = _active_experiment(client, db_session, items_per_task=1)
+    participant, _pair, tasks = _active_experiment(client, db_session, items_per_task=4)
     task_id = tasks[0]["id"]
     item = _task_items(db_session, task_id)[0]
     item_id = item.id
@@ -317,10 +339,11 @@ def test_invalid_attempts_are_rejected_without_partial_rows(
 def test_two_consecutive_correct_master_item_and_final_task_transition(
     client: TestClient, db_session: Session
 ) -> None:
-    participant, _pair, tasks = _active_experiment(client, db_session, items_per_task=1)
+    participant, _pair, tasks = _active_experiment(client, db_session, items_per_task=4)
     task_id = tasks[0]["id"]
-    item_id = _task_items(db_session, task_id)[0].id
-    target = _task_items(db_session, task_id)[0].canonical_target_text_snapshot
+    first_item = _task_items(db_session, task_id)[0]
+    item_id = first_item.id
+    target = first_item.canonical_target_text_snapshot
     client.post(f"/api/participants/{participant.id}/tasks/{task_id}/start")
     client.post(f"/api/participants/{participant.id}/tasks/{task_id}/learning/begin-check")
     first = client.post(
@@ -331,6 +354,8 @@ def test_two_consecutive_correct_master_item_and_final_task_transition(
         f"/api/participants/{participant.id}/tasks/{task_id}/learning/attempts",
         json={"task_item_id": item_id, "user_answer": target.upper()},
     )
+    for item in _task_items(db_session, task_id)[1:]:
+        _master_item(client, participant.id, task_id, item)
     extra = client.post(
         f"/api/participants/{participant.id}/tasks/{task_id}/learning/attempts",
         json={"task_item_id": item_id, "user_answer": "casa"},
@@ -342,7 +367,7 @@ def test_two_consecutive_correct_master_item_and_final_task_transition(
     assert first.json()["consecutive_correct_count"] == 1
     assert second.status_code == 200
     assert second.json()["is_mastered"] is True
-    assert second.json()["task_status"] == "activation_review"
+    assert second.json()["consecutive_correct_count"] == 2
     assert task.status == TaskStatus.ACTIVATION_REVIEW.value
     assert task.activation_review_started_at is not None
     assert task.due_at is None
@@ -352,28 +377,31 @@ def test_two_consecutive_correct_master_item_and_final_task_transition(
     assert extra.json()["error"]["code"] == "task_already_in_activation_review"
 
 
-def test_incorrect_between_correct_attempts_requires_two_new_consecutive_correct(
+def test_incorrect_and_dont_remember_interrupt_mastery_streak(
     client: TestClient, db_session: Session
 ) -> None:
-    participant, _pair, tasks = _active_experiment(client, db_session, items_per_task=1)
+    participant, _pair, tasks = _active_experiment(client, db_session, items_per_task=4)
     task_id = tasks[0]["id"]
-    item_id = _task_items(db_session, task_id)[0].id
-    target = _task_items(db_session, task_id)[0].canonical_target_text_snapshot
+    item = _task_items(db_session, task_id)[0]
+    item_id = item.id
+    target = item.canonical_target_text_snapshot
     client.post(f"/api/participants/{participant.id}/tasks/{task_id}/start")
     client.post(f"/api/participants/{participant.id}/tasks/{task_id}/learning/begin-check")
+    first_next = client.get(f"/api/participants/{participant.id}/tasks/{task_id}/learning/next").json()
+    wrong_answer = _distractor_from_options(first_next["answer_options"], item)
 
-    for answer in [target, "wrong", target, target]:
+    for answer in [target, wrong_answer, target, DONT_REMEMBER_RESPONSE, target, target]:
         response = client.post(
             f"/api/participants/{participant.id}/tasks/{task_id}/learning/attempts",
             json={"task_item_id": item_id, "user_answer": answer},
         )
 
     body = response.json()
-    assert body["attempt_count"] == 4
-    assert body["correct_count"] == 3
+    assert body["attempt_count"] == 6
+    assert body["correct_count"] == 4
     assert body["consecutive_correct_count"] == 2
     assert body["is_mastered"] is True
-    assert db_session.scalar(select(func.count(LearningAttempt.id))) == 4
+    assert db_session.scalar(select(func.count(LearningAttempt.id))) == 6
 
 
 def test_task_item_from_another_task_is_rejected(
@@ -405,6 +433,11 @@ def _active_experiment(
             ("café", "café"),
             ("cat", "gato"),
             ("tree", "árbol"),
+            ("moon", "luna"),
+            ("sun", "sol"),
+            ("book", "libro"),
+            ("school", "escuela"),
+            ("bread", "pan"),
         ],
     )
     draft_response = client.post(
@@ -476,6 +509,46 @@ def _task_items(db: Session, task_id: int) -> list[ExperimentTaskItem]:
             .order_by(ExperimentTaskItem.item_order)
         )
     )
+
+
+def _item_by_target(
+    db: Session, task_id: int, canonical_target: str
+) -> ExperimentTaskItem:
+    normalized_target = normalize_answer(canonical_target)
+    return next(
+        item
+        for item in _task_items(db, task_id)
+        if normalize_answer(item.canonical_target_text_snapshot) == normalized_target
+    )
+
+
+def _distractor_from_options(
+    answer_options: list[str],
+    item: ExperimentTaskItem,
+) -> str:
+    normalized_correct = normalize_answer(item.canonical_target_text_snapshot)
+    return next(
+        option
+        for option in answer_options
+        if normalize_answer(option) != normalized_correct
+    )
+
+
+def _master_item(
+    client: TestClient,
+    participant_id: int,
+    task_id: int,
+    item: ExperimentTaskItem,
+) -> None:
+    for _ in range(2):
+        response = client.post(
+            f"/api/participants/{participant_id}/tasks/{task_id}/learning/attempts",
+            json={
+                "task_item_id": item.id,
+                "user_answer": item.canonical_target_text_snapshot,
+            },
+        )
+        assert response.status_code == 200
 
 
 def _insert_stage5_assignment(connection) -> None:

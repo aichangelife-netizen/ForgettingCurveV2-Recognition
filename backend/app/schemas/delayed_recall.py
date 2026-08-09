@@ -23,6 +23,7 @@ class DelayedTestNextItemResponse(BaseModel):
     task_item_id: int
     item_order: int
     source_text: str
+    answer_options: list[str]
     answered_item_count: int
     remaining_item_count: int
     total_item_count: int

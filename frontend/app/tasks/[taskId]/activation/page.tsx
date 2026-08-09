@@ -18,6 +18,7 @@ import {
 } from "@/lib/api/activation";
 import { languagePairDirectionLabel } from "@/lib/api/languages";
 import { useParticipantSession } from "@/lib/session/use-participant-session";
+import { formatJapanDateTime } from "@/lib/time";
 
 export default function ActivationReviewPage() {
   const router = useRouter();
@@ -183,15 +184,15 @@ export default function ActivationReviewPage() {
             <span>{review.anchored_item_count} of {review.total_item_count} intervals started</span>
           </div>
           <h2>Activation Complete</h2>
-          <p className="lede">Delayed test scheduled for {formatDateTime(review.due_at)}.</p>
+          <p className="lede">Delayed test scheduled for {formatJapanDateTime(review.due_at)}.</p>
           <dl className="detail-list">
             <div>
               <dt>Group due time</dt>
-              <dd>{formatDateTime(review.due_at)}</dd>
+              <dd>{formatJapanDateTime(review.due_at)}</dd>
             </div>
             <div>
               <dt>Activated</dt>
-              <dd>{formatDateTime(review.activated_at)}</dd>
+              <dd>{formatJapanDateTime(review.activated_at)}</dd>
             </div>
           </dl>
           <div className="form-actions">
@@ -280,12 +281,3 @@ function formatInterval(seconds: number): string {
   return `${seconds} ${seconds === 1 ? "second" : "seconds"}`;
 }
 
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return "Not scheduled";
-  }
-  return new Intl.DateTimeFormat("en", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
