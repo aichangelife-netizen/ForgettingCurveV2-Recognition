@@ -199,7 +199,7 @@ def activate_experiment(db: Session, experiment_id: int) -> ExperimentResponse:
                 experiment.random_seed,
                 f"task-{task.task_order}-items",
             )
-            task.status = TaskStatus.READY.value if task.task_order == 1 else TaskStatus.LOCKED.value
+            task.status = TaskStatus.READY.value
             for item_order, vocabulary_item_id in enumerate(task_ids, start=1):
                 vocabulary_item = vocabulary_by_id[vocabulary_item_id]
                 db.add(

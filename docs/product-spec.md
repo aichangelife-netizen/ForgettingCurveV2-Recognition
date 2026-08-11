@@ -77,7 +77,7 @@ Stage 5A adds real experiment drafts, group-scoped tasks, and frozen vocabulary 
 
 Experiment statuses are `draft`, `active`, `completed`, and `cancelled`. Stage 5A supports only `draft -> active`, `draft -> cancelled`, and `active -> cancelled`; completion is reserved for later task workflows.
 
-Task statuses include `locked`, `ready`, `learning`, `activation_review`, `waiting`, `due`, `testing`, and `completed`. Stage 5A creates tasks as locked drafts, then sets only the first task to ready during activation while keeping remaining tasks locked.
+Task statuses include `locked`, `ready`, `learning`, `activation_review`, `waiting`, `due`, `testing`, and `completed`. Stage 5A creates tasks as locked drafts, then sets every task to ready during activation so participants can choose which task to start first.
 
 Vocabulary assignment is frozen at activation time using active vocabulary from the exact language pair. Inactive languages, inactive language pairs, and inactive vocabulary are rejected for new activation. Each vocabulary item may appear at most once within a single experiment.
 
@@ -99,7 +99,7 @@ Learning materials and mastery prompts use task-item text snapshots frozen at ac
 
 Mastery is a four-alternative recognition task with an "I don't remember" option. The four alternatives contain the canonical target answer plus three unique distractors sampled from other target answers in the same task. The "I don't remember" response is separate from the four alternatives and is not a fifth alternative. Mastery requires two consecutive correct recognition answers for each assigned item. Answer comparison normalizes Unicode to NFC, trims leading and trailing whitespace, collapses internal whitespace, and casefolds text. It does not remove accents or diacritics, transliterate scripts, strip punctuation, or apply fuzzy matching.
 
-Stage 6 deliberately does not implement activation anchors, waiting schedules, delayed recall, notification scheduling, observed retention points, curve fitting, or experiment completion. Moving a task to `activation_review` does not set `due_at`, does not unlock the next task, and does not start the retention interval.
+Stage 6 deliberately does not implement activation anchors, waiting schedules, delayed recall, notification scheduling, observed retention points, curve fitting, or experiment completion. Moving a task to `activation_review` does not set `due_at`, change other task availability, or start the retention interval.
 
 ## Stage 7 Activation Review And Scheduling Scope
 
@@ -111,7 +111,6 @@ Stage 7 adds the real transition from `activation_review` to `waiting` to `due`:
 - record item-level `anchor_at`, `scheduled_at`, `activation_review_order`, and `activation_confirmed_at`;
 - transition a fully anchored task to `waiting`;
 - set task-level `activated_at` and `due_at`;
-- unlock exactly one next locked task to `ready`;
 - reconcile `waiting -> due` during participant-facing backend reads when server time reaches task `due_at`.
 
 Mastery completion is not the retention anchor. It only makes activation review available. The retention interval starts for each item only when the participant explicitly confirms that item during activation review.

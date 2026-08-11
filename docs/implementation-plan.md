@@ -88,7 +88,7 @@
 - Enforce one draft or active experiment per participant with service validation and a partial unique index.
 - Validate draft designs: 1-10 tasks, 1-100 items per task, positive unique intervals up to 365 days, and no more than 1,000 required vocabulary items.
 - Reject inactive languages, inactive language pairs, inactive vocabulary, insufficient active vocabulary, and duplicate nonterminal experiments.
-- Activate drafts by transactionally selecting active vocabulary from the exact language pair, deterministically assigning items with separate random namespaces, setting the first task ready, locking the remaining tasks, and freezing assignment timestamps.
+- Activate drafts by transactionally selecting active vocabulary from the exact language pair, deterministically assigning items with separate random namespaces, setting every task ready, and freezing assignment timestamps.
 - Add `POST /api/participants/{participant_id}/experiments`, `GET /api/participants/{participant_id}/experiments`, `GET /api/participants/{participant_id}/experiments/current`, `GET /api/experiments/{experiment_id}`, `POST /api/experiments/{experiment_id}/activate`, and `POST /api/experiments/{experiment_id}/cancel`.
 - Add frontend API clients and real participant-session-gated pages for experiment creation, participant experiment detail, and dashboard experiment history.
 - Keep participant-facing experiment summary responses free of vocabulary text and vocabulary item IDs.
@@ -105,7 +105,7 @@
 - Normalize mastery answers with NFC, trimming, whitespace collapse, and casefolding only. Do not remove accents, strip diacritics, transliterate, or fuzzy-match.
 - Require two consecutive correct answers per task item for mastery.
 - Transition a task to `activation_review` only after every assigned item is mastered.
-- Do not set `due_at`, do not create activation anchors, do not unlock the next task, do not schedule waiting, and do not create delayed-recall observations.
+- Do not set `due_at`, do not create activation anchors, do not change other task availability, do not schedule waiting, and do not create delayed-recall observations.
 - Add a real participant task route at `/tasks/[taskId]/study` while preserving `/tasks/demo/*`.
 - Update dashboard and participant experiment detail pages to link ready and learning tasks to the real study route and show learning progress.
 
@@ -119,7 +119,6 @@
 - Set task `activated_at` once all items are anchored.
 - Set task `due_at` to the latest item `scheduled_at`.
 - Transition fully anchored tasks to `waiting`.
-- Unlock exactly one next locked task to `ready`.
 - Add idempotent backend reconciliation for `waiting -> due` based on server time and task `due_at`.
 - Call reconciliation from participant-facing experiment and schedule reads.
 - Add `/tasks/[taskId]/activation` and `/tasks/[taskId]/waiting`.

@@ -124,7 +124,7 @@ def test_new_activation_stores_snapshots_and_ignores_later_vocabulary_edits(
     assert "vocabulary_item_id" not in materials.text
 
 
-def test_ready_task_can_start_once_and_locked_or_foreign_tasks_cannot_start(
+def test_ready_task_can_start_once_and_parallel_or_foreign_tasks_cannot_start(
     client: TestClient, db_session: Session
 ) -> None:
     participant, _pair, tasks = _active_experiment(client, db_session, items_per_task=1)
@@ -132,7 +132,7 @@ def test_ready_task_can_start_once_and_locked_or_foreign_tasks_cannot_start(
 
     started = client.post(f"/api/participants/{participant.id}/tasks/{tasks[0]['id']}/start")
     repeated = client.post(f"/api/participants/{participant.id}/tasks/{tasks[0]['id']}/start")
-    locked = client.post(f"/api/participants/{participant.id}/tasks/{tasks[1]['id']}/start")
+    parallel = client.post(f"/api/participants/{participant.id}/tasks/{tasks[1]['id']}/start")
     foreign = client.post(f"/api/participants/{other.id}/tasks/{tasks[0]['id']}/start")
 
     assert started.status_code == 200
@@ -142,8 +142,8 @@ def test_ready_task_can_start_once_and_locked_or_foreign_tasks_cannot_start(
     assert repeated.status_code == 409
     assert repeated.json()["error"]["code"] == "task_already_started"
     assert db_session.get(ExperimentTask, tasks[0]["id"]).started_at == started_at
-    assert locked.status_code == 409
-    assert locked.json()["error"]["code"] == "task_not_ready"
+    assert parallel.status_code == 409
+    assert parallel.json()["error"]["code"] == "another_task_in_progress"
     assert foreign.status_code == 403
     assert foreign.json()["error"]["code"] == "task_wrong_participant"
 
@@ -371,7 +371,7 @@ def test_two_consecutive_correct_master_item_and_final_task_transition(
     assert task.status == TaskStatus.ACTIVATION_REVIEW.value
     assert task.activation_review_started_at is not None
     assert task.due_at is None
-    assert next_task.status == TaskStatus.LOCKED.value
+    assert next_task.status == TaskStatus.READY.value
     assert next_task.due_at is None
     assert extra.status_code == 409
     assert extra.json()["error"]["code"] == "task_already_in_activation_review"

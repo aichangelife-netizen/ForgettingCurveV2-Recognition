@@ -189,13 +189,13 @@ One experiment contains several group-scoped tasks. An example design is five ta
 
 A participant studies one task's words instead of learning all one hundred words at once.
 
-Stage 5A creates and uses only `locked` and `ready`: draft tasks start locked, activation sets the first task ready, and all other tasks remain locked.
+Stage 5A creates and uses only `locked` and `ready`: draft tasks start locked, and activation sets every task in the experiment to ready.
 
-Stage 6 uses `ready`, `learning`, and `activation_review`. Starting a task sets `started_at` and changes status to `learning`. Beginning the mastery check sets `study_completed_at` and `mastery_check_started_at`. Mastering all assigned items changes status to `activation_review` and sets `activation_review_started_at`. Mastery does not set `due_at`, does not unlock the next task, and does not start the retention interval.
+Stage 6 uses `ready`, `learning`, and `activation_review`. Starting a task sets `started_at` and changes status to `learning`. Beginning the mastery check sets `study_completed_at` and `mastery_check_started_at`. Mastering all assigned items changes status to `activation_review` and sets `activation_review_started_at`. Mastery does not set `due_at`, change other task availability, or start the retention interval.
 
 Stage 7 uses `activation_review`, `waiting`, and `due`. When every task item has an item-level anchor, the task changes to `waiting`, `activated_at` is set once, and `due_at` is set to the latest task-item `scheduled_at`. Backend reconciliation changes `waiting -> due` when server time reaches `due_at`.
 
-Stage 8 uses `due`, `testing`, and `completed`. Starting a due delayed test sets `testing_started_at` once and changes status to `testing`. Each assigned item receives exactly one delayed-recall attempt. The final attempt sets task status to `completed` and `completed_at` once. Completing the final task sets experiment status to `completed` and `completed_at` once. Stage 8 does not unlock additional tasks during delayed-test completion.
+Stage 8 uses `due`, `testing`, and `completed`. Starting a due delayed test sets `testing_started_at` once and changes status to `testing`. Each assigned item receives exactly one delayed-recall attempt. The final attempt sets task status to `completed` and `completed_at` once. Completing the final task sets experiment status to `completed` and `completed_at` once. Stage 8 does not change other task availability during delayed-test completion.
 
 ## Experiment Task Items
 

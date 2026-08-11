@@ -140,10 +140,6 @@ def confirm_activation_review_item(
         total_count = len(task.task_items)
         if anchored_count == total_count:
             _finalize_activation_review(task)
-            next_task = _next_task(task)
-            if next_task is not None and next_task.status == TaskStatus.LOCKED.value:
-                next_task.status = TaskStatus.READY.value
-                next_unlocked_task_id = next_task.id
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -378,13 +374,6 @@ def _finalize_activation_review(task: ExperimentTask) -> None:
         )
     task.due_at = max(scheduled_values, key=_as_aware)
     task.status = TaskStatus.WAITING.value
-
-
-def _next_task(task: ExperimentTask) -> ExperimentTask | None:
-    for candidate in sorted(task.experiment.tasks, key=lambda item: item.task_order):
-        if candidate.task_order > task.task_order:
-            return candidate
-    return None
 
 
 def _next_activation_review_order(task: ExperimentTask) -> int:

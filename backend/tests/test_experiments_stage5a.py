@@ -212,7 +212,7 @@ def test_activation_freezes_assignments_and_hides_vocabulary_contents(
     body = response.json()
     assert body["status"] == "active"
     assert body["assignment_frozen_at"] is not None
-    assert [task["status"] for task in body["tasks"]] == ["ready", "locked", "locked"]
+    assert [task["status"] for task in body["tasks"]] == ["ready", "ready", "ready"]
     assert [task["assigned_item_count"] for task in body["tasks"]] == [2, 2, 2]
     assert db_session.scalar(select(func.count(ExperimentTaskItem.id))) == 6
     assert "source-1" not in response.text

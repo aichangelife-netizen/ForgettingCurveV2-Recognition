@@ -61,11 +61,11 @@ Current Stage 2 tokens:
 - Real task learning pages use the same focused study-card surface as the prototype, but load frozen task snapshots from the participant-scoped API.
 - A ready task shows an overview and a Start Task button; it does not auto-start on page load.
 - The study pass shows one source prompt at a time, hides the canonical answer until Show Answer, and exposes Previous, Next, and Begin Mastery Check controls.
-- The mastery check shows the source prompt, four target-language recognition alternatives, and a separate "I don't remember" button. After submission it shows correctness, the frozen canonical answer, and consecutive-correct progress out of three.
+- The mastery check shows the source prompt, four target-language recognition alternatives, and a separate "I don't remember" button. After submission it shows correctness, the frozen canonical answer, and consecutive-correct progress out of two.
 - Learning completion names Activation Review as the next step and links there, but does not anchor items automatically.
 - Activation Review shows frozen source and canonical target text together because it is review, not a test.
 - Activation Review uses an explicit Confirm and Start Interval action for each item. Rendering the page must not start an interval.
-- Activation completion shows the group-level due time, Return to Dashboard, View Waiting Status, and Open Next Ready Task when one was unlocked.
+- Activation completion shows the group-level due time, Return to Dashboard, and View Waiting Status.
 - Waiting pages show backend schedule data, accessible remaining duration, activated time, due time, and state-appropriate delayed-test actions when the backend reports `due`, `testing`, or `completed`.
 - Real delayed-test pages show a due overview first and do not auto-start on load.
 - Active delayed-test pages show only the source prompt, four target-language recognition alternatives, a separate "I don't remember" button, response progress, and neutral response-recorded acknowledgement.

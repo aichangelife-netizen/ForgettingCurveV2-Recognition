@@ -48,8 +48,8 @@ Multiple tasks may be `waiting`.
 Due or testing delayed tests take priority over starting another ready task.
 
 Stage 5A stores the full status vocabulary but only creates and uses `locked`
-and `ready`. Activation sets the first task to `ready` and leaves later tasks
-`locked`.
+and `ready`. Draft tasks start `locked`; activation sets every task in the
+experiment to `ready` so participants can choose which task to start first.
 
 Stage 6 implements:
 
@@ -66,7 +66,7 @@ change the task to `activation_review`.
 
 Stage 6 does not implement:
 
-- unlocking the next task after learning alone;
+- changing other task availability after learning alone;
 - setting `due_at` or creating a retention anchor during mastery.
 
 Stage 7 implements:
@@ -83,13 +83,9 @@ that item's server-side `anchor_at` and `scheduled_at`.
 `due_at`. Task `due_at` is the latest item `scheduled_at`, so the task is not due
 until every anchored item has reached its interval.
 
-Final activation review also unlocks exactly one next task:
-
-```text
-next locked task -> ready
-```
-
-No task is unlocked merely because learning mastery completed.
+Final activation review does not unlock another task. Tasks are already made
+`ready` during experiment activation unless they have progressed to a later
+state.
 
 Stage 8 implements:
 

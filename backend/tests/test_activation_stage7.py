@@ -228,7 +228,7 @@ def test_confirmation_uses_server_time_schedules_once_and_keeps_intermediate_sta
     assert db_session.get(ExperimentTaskItem, item.id).anchor_at == first_anchor
 
 
-def test_final_confirmation_moves_to_waiting_sets_due_and_unlocks_one_next_task(
+def test_final_confirmation_moves_to_waiting_sets_due_without_unlocking_tasks(
     client: TestClient, db_session: Session
 ) -> None:
     participant, tasks = _activation_review_experiment(client, db_session, items_per_task=2)
@@ -254,7 +254,7 @@ def test_final_confirmation_moves_to_waiting_sets_due_and_unlocks_one_next_task(
     assert body["remaining_item_count"] == 0
     assert body["task_activated_at"] is not None
     assert body["task_due_at"] == max(first["scheduled_at"], body["scheduled_at"])
-    assert body["next_unlocked_task_id"] == next_task.id
+    assert body["next_unlocked_task_id"] is None
     assert task.status == "waiting"
     assert task.activated_at is not None
     assert task.due_at == max(item.scheduled_at for item in _task_items(db_session, task.id))

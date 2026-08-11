@@ -23,7 +23,7 @@ The project currently includes:
 - session-aware home, dashboard, participant switching, and new-experiment prototype routes;
 - real participant-owned experiments with grouped tasks and frozen vocabulary assignment;
 - group-scoped learning materials, study pass, and two-consecutive-correct recognition mastery checks;
-- activation review with explicit item-level retention anchors, waiting schedules, due reconciliation, and next-task unlocking;
+- activation review with explicit item-level retention anchors, waiting schedules, and due reconciliation;
 - real delayed recognition with one no-feedback response per anchored task item, item-level actual retention seconds, aggregate task results, and experiment completion;
 - explicit exponential-power personal curve fitting with append-only curve versions, exact attempt membership, and observed versus predicted aggregate points;
 - real read-only research participant registry, participant drill-downs, experiment drill-downs, task aggregates, retention summaries, and curve/no-curve states;
@@ -171,7 +171,7 @@ curl -X POST http://127.0.0.1:8000/api/participants/1/tasks/1/activation-review/
 curl http://127.0.0.1:8000/api/participants/1/tasks/1/schedule
 ```
 
-Activation review shows each frozen source and canonical target once more. Confirming an item records server-side `anchor_at`, sets `scheduled_at = anchor_at + task.interval_seconds`, and starts that item's retention interval. When every item is anchored, the task becomes `waiting`, task `due_at` is set to the latest item `scheduled_at`, and exactly one next locked task is unlocked to `ready` when present. Backend reads reconcile `waiting -> due` when server time reaches `due_at`. Stage 7 does not collect delayed-test answers or create curve observations.
+Activation review shows each frozen source and canonical target once more. Confirming an item records server-side `anchor_at`, sets `scheduled_at = anchor_at + task.interval_seconds`, and starts that item's retention interval. When every item is anchored, the task becomes `waiting` and task `due_at` is set to the latest item `scheduled_at`. Backend reads reconcile `waiting -> due` when server time reaches `due_at`. Stage 7 does not collect delayed-test answers, create curve observations, or sequentially unlock tasks.
 
 Stage 8 delayed-recognition APIs:
 

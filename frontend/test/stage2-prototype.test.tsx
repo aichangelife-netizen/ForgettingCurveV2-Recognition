@@ -451,7 +451,7 @@ describe("Stage 2 prototype", () => {
         assignment_frozen_at: "2026-08-02T01:00:00Z",
         tasks: [
           apiExperimentTask(1, "ready", 2),
-          apiExperimentTask(2, "locked", 2),
+          apiExperimentTask(2, "ready", 2),
         ],
       }),
       "/api/experiments/501": apiExperiment({
@@ -474,8 +474,9 @@ describe("Stage 2 prototype", () => {
     });
     expect(await screen.findByText("Experiment activated. Vocabulary assignment is now frozen.")).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByText("Ready")).toBeInTheDocument();
+      expect(screen.getAllByText("Ready")).toHaveLength(2);
     });
+    expect(screen.getAllByRole("link", { name: "Start Learning" })).toHaveLength(2);
     expect(screen.queryByText("source-1")).not.toBeInTheDocument();
     expect(screen.queryByText("vocabulary_item_id")).not.toBeInTheDocument();
   });
@@ -490,7 +491,7 @@ describe("Stage 2 prototype", () => {
         tasks: [
           apiExperimentTask(1, "learning", 2),
           apiExperimentTask(2, "ready", 2),
-          apiExperimentTask(3, "locked", 0),
+          apiExperimentTask(3, "ready", 2),
         ],
       }),
     });
@@ -498,8 +499,10 @@ describe("Stage 2 prototype", () => {
     render(<ParticipantExperimentDetailPage />);
 
     expect(await screen.findByRole("link", { name: "Continue Learning" })).toHaveAttribute("href", "/tasks/701/study");
-    expect(screen.getByRole("link", { name: "Start Learning" })).toHaveAttribute("href", "/tasks/702/study");
-    expect(screen.getAllByText("Locked")).toHaveLength(2);
+    const startLinks = screen.getAllByRole("link", { name: "Start Learning" });
+    expect(startLinks).toHaveLength(2);
+    expect(startLinks[0]).toHaveAttribute("href", "/tasks/702/study");
+    expect(startLinks[1]).toHaveAttribute("href", "/tasks/703/study");
   });
 
   it("study route requires a participant session", async () => {
@@ -879,13 +882,12 @@ describe("Stage 2 prototype", () => {
     expect(screen.getByText("agua")).toBeInTheDocument();
   });
 
-  it("final activation confirmation shows due time and next ready task link", async () => {
+  it("final activation confirmation shows due time without unlocking another task", async () => {
     writeStoredSession({ participantId: 1 });
     mockFetch({
       "/api/participants/1/tasks/701/activation-review/confirm": apiActivationConfirm({
         remaining_item_count: 0,
         task_status: "waiting",
-        next_unlocked_task_id: 702,
       }),
       "/api/participants/1/tasks/701/activation-review": apiActivationReview({
         anchored_item_count: 1,
@@ -899,7 +901,7 @@ describe("Stage 2 prototype", () => {
 
     expect(await screen.findByText("Activation Complete")).toBeInTheDocument();
     expect(screen.getByText(/Delayed test scheduled/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open Next Ready Task" })).toHaveAttribute("href", "/tasks/702/study");
+    expect(screen.queryByRole("link", { name: "Open Next Ready Task" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Target-language answer")).not.toBeInTheDocument();
   });
 
@@ -1846,6 +1848,40 @@ describe("Stage 2 prototype", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("dashboard offers Start Learning for every ready task after activation", async () => {
+    writeStoredSession({ participantId: 1, displayName: "Hao" });
+    mockFetch({
+      "/api/participants/1/experiments": [
+        apiExperiment({
+          id: 501,
+          participant_id: 1,
+          status: "active",
+          task_count: 5,
+          tasks: [
+            apiExperimentTask(1, "ready", 2),
+            apiExperimentTask(2, "ready", 2),
+            apiExperimentTask(3, "ready", 2),
+            apiExperimentTask(4, "ready", 2),
+            apiExperimentTask(5, "ready", 2),
+          ],
+        }),
+      ],
+    });
+
+    render(<DashboardPage />);
+
+    expect(await screen.findByText("Current task: Task 1, Start Learning.")).toBeInTheDocument();
+    const startLinks = screen.getAllByRole("link", { name: "Start Learning" });
+    expect(startLinks).toHaveLength(5);
+    expect(startLinks.map((link) => link.getAttribute("href"))).toEqual([
+      "/tasks/701/study",
+      "/tasks/702/study",
+      "/tasks/703/study",
+      "/tasks/704/study",
+      "/tasks/705/study",
+    ]);
+  });
+
   it("selects the nearest waiting delayed test by due timestamp", () => {
     const selected = selectNextDelayedTest(
       [
@@ -2409,16 +2445,22 @@ function apiExperiment(overrides: Partial<{
   id: number;
   participant_id: number;
   status: "draft" | "active" | "completed" | "cancelled";
+  task_count: number;
   assignment_frozen_at: string | null;
   tasks: unknown[];
 }> = {}) {
   const status = overrides.status ?? "draft";
+  const defaultTasks = [
+    apiExperimentTask(1, status === "active" ? "ready" : "locked", status === "active" ? 1 : 0),
+    apiExperimentTask(2, status === "active" ? "ready" : "locked", status === "active" ? 1 : 0),
+  ];
+  const tasks = overrides.tasks ?? defaultTasks;
   return {
     id: overrides.id ?? 501,
     participant_id: overrides.participant_id ?? 1,
     language_pair: apiPair(1, "Japanese → English", 160),
     status,
-    task_count: 2,
+    task_count: overrides.task_count ?? tasks.length,
     items_per_task: 1,
     required_vocabulary_count: 2,
     available_vocabulary_count: 160,
@@ -2428,10 +2470,7 @@ function apiExperiment(overrides: Partial<{
     activated_at: status === "active" ? "2026-08-02T01:00:00Z" : null,
     completed_at: null,
     cancelled_at: status === "cancelled" ? "2026-08-02T01:00:00Z" : null,
-    tasks: overrides.tasks ?? [
-      apiExperimentTask(1, status === "active" ? "ready" : "locked", status === "active" ? 1 : 0),
-      apiExperimentTask(2, "locked", status === "active" ? 1 : 0),
-    ],
+    tasks,
   };
 }
 
