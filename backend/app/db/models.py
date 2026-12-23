@@ -303,6 +303,7 @@ class ExperimentTask(TimestampMixin, Base):
         UniqueConstraint("id", "experiment_id", name="uq_experiment_tasks_id_experiment"),
         Index("ix_experiment_tasks_experiment_id", "experiment_id"),
         Index("ix_experiment_tasks_status", "status"),
+        Index("ix_experiment_tasks_status_due", "status", "due_at"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -397,11 +398,14 @@ class ExperimentTaskItem(TimestampMixin, Base):
             "anchor_at is null or anchor_at = activation_confirmed_at",
             name="ck_experiment_task_items_anchor_confirm_same_event",
         ),
-        UniqueConstraint(
+        Index(
+            "uq_experiment_task_items_task_activation_order",
             "experiment_task_id",
             "activation_review_order",
-            name="uq_experiment_task_items_task_activation_order",
+            unique=True,
         ),
+        Index("ix_experiment_task_items_task_anchor", "experiment_task_id", "anchor_at"),
+        Index("ix_experiment_task_items_task_scheduled", "experiment_task_id", "scheduled_at"),
         ForeignKeyConstraint(
             ["experiment_task_id", "experiment_id"],
             ["experiment_tasks.id", "experiment_tasks.experiment_id"],
